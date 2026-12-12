@@ -1,0 +1,15 @@
+坦克对战 · Render 免费部署
+
+这一个服务同时提供游戏网页和六位房间码联机后端。
+部署包内的 public 文件夹和服务器文件需放在同一仓库。
+
+1. 将解压出的文件提交到你有权使用的 Git 仓库。可用私有仓库。
+2. 登录 Render，连接这个仓库并选择 New → Blueprint。
+   仓库根目录内的 render.yaml 已设置 Free、Ohio、Docker 和 /healthz。
+   如果手动创建 Web Service，同样选择 Docker 与 Free。
+3. 等服务状态显示 Live。打开 Render 分配的 onrender.com 主地址，
+   两位玩家用同一个网址进入「在线联机」。房主创建房间，另一位输入六位房间码。
+4. 如果第一次访问等待较久，可能是免费实例在唤醒。
+
+同站入口无需填写 toy-config.js，也不需要 Bilibili Toy 帐号。
+前端和后端都由同一个 Web Service 提供。

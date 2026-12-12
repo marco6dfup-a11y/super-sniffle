@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: tank-duel-multiplayer
+    runtime: docker
+    region: ohio
+    plan: free
+    healthCheckPath: /healthz

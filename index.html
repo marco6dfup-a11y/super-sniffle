@@ -1,0 +1,3195 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>双人坦克对战</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  background: #171b20; color: #edf2f7;
+  font-family: Arial, "Microsoft YaHei", sans-serif;
+  display: flex; flex-direction: column; align-items: center;
+}
+h1 { margin: 16px 0 8px; font-size: 25px; }
+[hidden] { display: none !important; }
+.menu {
+  width: min(560px, 94vw); margin: 20px auto; padding: 22px;
+  border: 1px solid #41525e; border-radius: 12px; background: #222d35;
+}
+.menu h2 { margin: 0 0 14px; font-size: 19px; }
+.menu p, .menu li { color: #cbd5e1; line-height: 1.55; }
+#tutorial-keys, #help { white-space: pre-line; }
+.menu-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.menu-home .menu-actions { justify-content: center; }
+#menu-start { background: #a5f5d4; }
+.game-screen { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.binding-table { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
+.binding-table th, .binding-table td { padding: 5px; border-bottom: 1px solid #41525e; text-align: left; }
+.binding-table button { min-width: 84px; }
+.binding-table button[aria-pressed="true"] { background: #fde68a; }
+#toy-room-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; }
+#toy-join-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#toy-room-code, #toy-code-display {
+  padding: 6px 8px; border: 1px solid #62748a; border-radius: 5px;
+  background: #141d27; color: #fff; font: inherit; letter-spacing: 0.12em;
+}
+#toy-copy-status { min-height: 1em; margin: 4px 0 8px; }
+#binding-hint { min-height: 1.55em; margin: 4px 0 12px; }
+.selection-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.selection-players article { background: #17242d; border: 1px solid #495d68; border-radius: 8px; padding: 10px; }
+.selection-players h3 { margin: 0 0 8px; font-size: 16px; }
+.selection-players p { margin: 6px 0; font-size: 13px; }
+.selection-players canvas { width: 100%; border: 1px solid #41525e; border-radius: 6px; box-shadow: none; background: #21323a; }
+.selection-players [data-ready="true"] { color: #a5f5d4; }
+#selection-back { margin-top: 12px; }
+.editor { width: min(930px, 96vw); }
+.editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.editor-tools select { font: inherit; padding: 5px; }
+.editor-palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.editor-palette button { display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; cursor: grab; }
+.editor-palette button[aria-pressed="true"] { background: #a5f5d4; }
+.editor-palette canvas { width: 31px; height: 25px; border: 0; border-radius: 3px; box-shadow: none; }
+#editor-map { width: 100%; touch-action: none; cursor: crosshair; }
+#editor-status { min-height: 1.55em; margin: 8px 0; }
+.help {
+  max-width: 900px; padding: 8px 14px 12px;
+  line-height: 1.7; color: #cbd5e1; text-align: center;
+}
+.keys { display: inline-block; margin: 0 10px; }
+canvas {
+  display: block; width: min(900px, 96vw); height: auto;
+  border: 2px solid #68866b; border-radius: 10px; background: #304c39;
+  box-shadow: 0 10px 30px #0008;
+}
+.bar {
+  width: min(900px, 96vw); display: flex;
+  justify-content: space-between; align-items: center;
+  gap: 12px; padding: 10px 2px;
+}
+button {
+  background: #e2e8f0; color: #111827; border: 0;
+  border-radius: 7px; padding: 8px 14px;
+  font-weight: bold; cursor: pointer;
+}
+button[data-icon]::before {
+  content: attr(data-icon);
+  margin-inline-end: 0.4em;
+}
+#status { font-weight: bold; color: #fde68a; }
+.round-status { text-align: center; }
+#supply-countdown { display: block; color: #bfe3d3; font-size: 12px; font-variant-numeric: tabular-nums; }
+#p1ammo, #p2ammo {
+  display: inline-block; margin-left: 5px;
+  color: #facc15; font-size: 13px; white-space: nowrap;
+}
+.effect-bar {
+  width: min(900px, 96vw); display: grid; grid-template-columns: 1fr 1fr;
+  gap: 8px; margin: 0 0 8px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.effect-player {
+  padding: 6px 9px; background: #222d35; border: 1px solid #41525e; border-radius: 6px;
+}
+.effect-player strong { display: block; }
+.effect-list { display: flex; flex-wrap: wrap; gap: 4px; min-height: 27px; margin-top: 4px; }
+.effect-empty { color: #a7b8c4; align-self: center; }
+.effect-tile {
+  --effect-bg: #303b47; --effect-color: #d4dfe9;
+  display: inline-flex; flex-direction: column; gap: 3px;
+  padding: 3px 5px 2px; border-radius: 4px;
+  background: var(--effect-bg); color: var(--effect-color); white-space: nowrap;
+}
+.effect-tile[data-effect="burn"] { --effect-bg: #651d25; --effect-color: #ffddd1; }
+.effect-tile[data-effect="repair"] { --effect-bg: #174a35; --effect-color: #c4f7d9; }
+.effect-tile[data-effect="smoke"] { --effect-bg: #41545d; --effect-color: #e1f0f1; }
+.effect-tile[data-effect="boost"] { --effect-bg: #1e4a6a; --effect-color: #b4edff; }
+.effect-tile[data-effect="precision"] { --effect-bg: #5c441b; --effect-color: #ffe7a0; }
+.effect-tile[data-effect="vulnerable"] { --effect-bg: #52306c; --effect-color: #f3d5ff; }
+.effect-tile[data-effect="fractureSlow"] { --effect-bg: #234269; --effect-color: #bfe2ff; }
+.effect-tile[data-effect="reloadSupply"] { --effect-bg: #513d24; --effect-color: #ffe1a2; }
+.effect-track { display: block; height: 3px; border-radius: 3px; overflow: hidden; background: #0005; }
+.effect-fill { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; }
+.small {
+  color: #94a3b8; font-size: 13px;
+  text-align: center; margin: 0 0 16px;
+}
+@media(max-width:650px) {
+  .bar { flex-wrap: wrap; justify-content: center; }
+}
+</style>
+</head>
+<body>
+
+<h1>双人坦克对战</h1>
+
+<section class="menu menu-home" id="menu-home">
+  <div class="menu-actions">
+    <button id="menu-start" type="button" data-icon="▶️">开始游戏</button>
+    <button id="menu-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
+    <button id="menu-editor" type="button" data-icon="🧱">地图编辑器</button>
+    <button id="menu-lan" type="button" data-icon="🌐">在线联机</button>
+    <button id="menu-tutorial" type="button" data-icon="📘">教程</button>
+    <button id="menu-controls" type="button" data-icon="🎛️">自定义键位</button>
+    <button id="menu-language" type="button" data-icon="🌐">English</button>
+  </div>
+</section>
+<section class="menu" id="lan-screen" hidden>
+  <h2 id="lan-title">在线联机</h2>
+  <p id="lan-status" role="status"></p>
+  <div id="toy-room-actions">
+    <button id="toy-create" type="button" data-icon="➕">创建房间</button>
+    <form id="toy-join-form">
+      <label for="toy-room-code" id="toy-code-label">六位房间码</label>
+      <input id="toy-room-code" maxlength="6" minlength="6" size="10" autocomplete="off"
+        autocapitalize="characters" spellcheck="false" required>
+      <button id="toy-join" type="submit" data-icon="🔗">加入房间</button>
+    </form>
+  </div>
+  <div id="toy-share" hidden>
+    <label for="toy-code-display" id="lan-address">房间码</label>
+    <input id="toy-code-display" readonly size="8">
+    <button id="toy-copy" type="button" data-icon="📋">复制房间码</button>
+    <p id="toy-copy-status" role="status"></p>
+  </div>
+  <div class="menu-actions">
+    <button id="lan-start" type="button" data-icon="▶️" hidden>开始选车</button>
+    <button id="lan-back" type="button" data-icon="↩️">返回主菜单</button>
+  </div>
+</section>
+<section class="menu" id="tutorial-screen" hidden>
+  <h2 id="tutorial-title">教程</h2>
+  <p id="tutorial-keys"></p>
+  <ul id="tutorial-rules"></ul>
+  <button id="tutorial-back" type="button" data-icon="↩️">返回主菜单</button>
+</section>
+<section class="menu" id="controls-screen" hidden>
+  <h2 id="controls-title">自定义键位</h2>
+  <table class="binding-table">
+    <thead><tr><th id="binding-action" scope="col">动作</th><th scope="col">P1</th><th scope="col">P2</th></tr></thead>
+    <tbody id="binding-rows"></tbody>
+  </table>
+  <p id="binding-hint" role="status"></p>
+  <div class="menu-actions">
+    <button id="controls-defaults" type="button" data-icon="♻️">恢复默认键位</button>
+    <button id="controls-back" type="button" data-icon="↩️">返回主菜单</button>
+  </div>
+</section>
+<section class="menu editor" id="editor-screen" hidden>
+  <h2 id="editor-title">地图编辑器</h2>
+  <p id="editor-hint">把掩体拖进地图，或先选形状再点空地。拖动已放置的掩体可以移动。</p>
+  <div class="editor-tools">
+    <label id="editor-material-label" for="editor-material">材质</label>
+    <select id="editor-material">
+      <option value="wood">木箱</option>
+      <option value="stone">石墙</option>
+      <option value="brick">砖墙</option>
+      <option value="steel">钢板</option>
+    </select>
+    <button id="editor-rotate" type="button" data-icon="🔄" disabled>旋转 90°</button>
+    <button id="editor-delete" type="button" data-icon="🗑️" disabled>删除所选</button>
+  </div>
+  <div class="editor-palette" id="editor-palette"></div>
+  <canvas id="editor-map" width="900" height="560" aria-label="自定义地图编辑场地"></canvas>
+  <p id="editor-status" role="status"></p>
+  <div class="menu-actions">
+    <button id="editor-save" type="button" data-icon="💾">保存地图</button>
+    <button id="editor-play" type="button" data-icon="▶️">用这张图对战</button>
+    <button id="editor-back" type="button" data-icon="↩️">返回主菜单</button>
+  </div>
+</section>
+<section class="menu" id="selection-screen" hidden>
+  <h2 id="selection-title">选择坦克</h2>
+  <p id="selection-instructions">两位玩家都确认后开始。</p>
+  <div class="selection-players">
+    <article><h3 id="selection-name-1"></h3><canvas id="selection-icon-1" width="224" height="96" aria-hidden="true"></canvas><p id="selection-info-1"></p><p id="selection-keys-1"></p><p id="selection-ready-1"></p></article>
+    <article><h3 id="selection-name-2"></h3><canvas id="selection-icon-2" width="224" height="96" aria-hidden="true"></canvas><p id="selection-info-2"></p><p id="selection-keys-2"></p><p id="selection-ready-2"></p></article>
+  </div>
+  <button id="selection-back" type="button" data-icon="↩️">返回主菜单</button>
+</section>
+
+<div class="game-screen" id="game-screen" hidden>
+<div class="help" id="help">
+  <span class="keys"><b style="color:#60a5fa">玩家1（蓝色）</b>：W/S 前进后退，A/D 转向，Q 开火，左Shift开镜。</span>
+  <span class="keys"><b style="color:#f87171">玩家2（红色）</b>：I/K 前进后退，J/L 转向，U 开火，B 开镜。</span>
+  <br>普通射击有±10°随机偏差。开镜时两道激光在0.5秒内逐渐重合。
+</div>
+
+<div class="bar">
+  <div>
+    <span id="p1label">🔵 玩家1</span>：
+    <span id="score1">0</span>
+    <span id="p1ammo">弹药：15/15</span>
+  </div>
+  <div class="round-status">
+    <div id="status">准备开始</div>
+    <span id="supply-countdown"></span>
+  </div>
+  <div>
+    <span id="p2label">🔴 玩家2</span>：
+    <span id="score2">0</span>
+    <span id="p2ammo">弹药：15/15</span>
+  </div>
+  <div style="display:flex;gap:6px">
+    <button id="language" type="button" data-icon="🌐">English</button>
+    <button id="restart" type="button" data-icon="🔄">重新开始</button>
+    <button id="game-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
+    <button id="game-home" type="button" data-icon="🏠">主菜单</button>
+  </div>
+</div>
+
+<div class="effect-bar">
+  <div class="effect-player"><strong id="p1effects"></strong><div class="effect-list" id="p1effect-list"></div></div>
+  <div class="effect-player"><strong id="p2effects"></strong><div class="effect-list" id="p2effect-list"></div></div>
+</div>
+<canvas id="game" width="900" height="560" tabindex="-1"></canvas>
+<p class="small" id="armor-hint"></p>
+<p class="small" id="hint">蓝色：WASD、Q、左Shift。红色：IJKL、U、B。普通射击±10°偏差。</p>
+</div>
+
+<script src="./toy-config.js"></script>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const keys = new Set();
+  const defaultBindings = [
+    ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'ShiftLeft', 'KeyE'],
+    ['KeyI', 'KeyK', 'KeyJ', 'KeyL', 'KeyU', 'KeyB', 'KeyO']
+  ];
+  const tankTypes = [
+    { name: ['标准坦克','Standard'], speed: 1, cooldown: 25, duration: 6, effect: 'smoke',
+      detail: ['烟墙从车头正前方向两侧铺开，覆盖面积约为原烟雾的 3 倍。总计 6 秒，冷却 25 秒。',
+        'A smoke wall spreads sideways in front of the tank, covering about three times the old cloud area. Lasts 6 s, with a 25 s cooldown.'] },
+    { name: ['重型坦克','Heavy'], speed: 1, cooldown: 30, duration: 0,
+      detail: ['在车头前放置挡一发敌方炮弹的沙袋，冷却 30 秒。','Deploy cover that blocks one enemy shell. 30 s cooldown.'] },
+    { name: ['侦察坦克','Scout'], speed: 1.06, boost: 1.15, cooldown: 16, duration: 3, effect: 'boost',
+      detail: ['基础移速 +6%。冲刺持续 3 秒，期间移速再提高 15%。冷却 16 秒。','+6% base speed. Boost adds 15% speed for 3 s. 16 s cooldown.'] },
+    { name: ['维修坦克','Repair'], speed: 1, cooldown: 28, duration: 0,
+      detail: ['受损时可在 2 秒内修复自身 30 点血量，冷却 28 秒。','When damaged, restores 30 HP over 2 s. 28 s cooldown.'] },
+    { name: ['狙击坦克','Sniper'], speed: 1, damageScale: 1.25, cooldown: 22, duration: 6, effect: 'precision',
+      detail: ['所有炮弹伤害 +25%。技能让 6 秒内的下一发无散布，弹速提高 30%。冷却 22 秒。',
+        'All shells deal 25% more damage. Your next shot within 6 s has no spread and 30% more shell speed. 22 s cooldown.'] },
+    { name: ['碎裂坦克','Shatter'], speed: 1, damageScale: 0.8, passive: 'fracture',
+      detail: ['伤害 −20%。命中使目标易伤 3 秒（受到伤害 +30%），并让移速减半 3 秒。',
+        '−20% damage. On hit: 30% more damage taken and half speed for 3 s.'] },
+    { name: ['补给坦克','Supply'], speed: 1, passive: 'supply',
+      detail: ['每 7 秒自动补充 1 发炮弹，最多 15 发。','Restores 1 shell every 7 s, up to 15 shells.'] },
+    { name: ['导弹坦克','Missile'], speed: 1, cooldown: 30, duration: 0,
+      detail: ['直射 1～2 枚导弹，撞敌方坦克、掩体或场地边界引爆。半径 3 个车身宽，每枚对敌方最多造成 35 点伤害。冷却 30 秒。',
+        'Fires 1–2 straight missiles. They detonate on enemy tanks, cover, or the arena edge. Each deals up to 35 damage within three tank widths. 30 s cooldown.'] }
+  ];
+  const effectLabels = {
+    burn: ['🔥 着火减速','🔥 Burning / slowed'],
+    repair: ['🔧 维修中','🔧 Repairing'],
+    smoke: ['💨 烟雾','💨 Smoke'],
+    boost: ['⚡ 冲刺','⚡ Boost'],
+    precision: ['🎯 精确射击','🎯 Precision'],
+    vulnerable: ['💥 易伤 +30%','💥 Vulnerable +30%'],
+    fractureSlow: ['🐌 碎裂减速','🐌 Shatter slow'],
+    reloadSupply: ['📦 自动补弹','📦 Ammo refill'],
+    cooldown: ['⏳ 技能冷却','⏳ Cooldown'],
+    blocked: ['🚧 前方空间不足','🚧 No room for cover']
+  };
+  const tankEffectColors = {
+    repair: '#8ef0cd', vulnerable: '#e2b2ff', fractureSlow: '#a8ccff'
+  };
+  const effectViews = [new Map(), new Map()];
+  const currentEffectKeys = ['', ''];
+  const playerColors = ['#3b9cff', '#ff5555'];
+  const selection = [0, 0];
+  const selectionReady = [false, false];
+  const smokeScreens = [];
+  const bindingStorageKey = 'tank-arena-key-bindings-v1';
+  let bindings = loadBindings();
+  let screen = 'home';
+  let pendingBinding = null;
+  let lan = null;
+  const lanFrameInterval = 1000 / 15;
+
+  const scoreEls = [
+    null,
+    document.getElementById('score1'),
+    document.getElementById('score2')
+  ];
+
+  const statusEl = document.getElementById('status');
+  let language = 'zh';
+
+  const tankSize = 28;
+  const originalSmokeRadius = tankSize*3;
+  const smokeWallWidth = originalSmokeRadius*5;
+  const smokeWallDepth = Math.PI*originalSmokeRadius*0.6;
+  const smokeWallExpandTime = 0.72;
+  const ammoRegenInterval = 7;
+  const missileSpeed = 462;
+  const missileRadius = tankSize*3;
+  const missileBlastDuration = 0.55;
+  const missileTrailDuration = 0.58;
+  const missileMaxDamage = 35;
+  const bulletRadius = 4;
+  const obstacles = [];
+  const bullets = [];
+  const missiles = [];
+  const missileTrails = [];
+  const missileBlasts = [];
+  const hitEffects = [];
+  const rearSmoke = [];
+  const smokeLifetime = 1.25;
+  const smokeInterval = 0.09;
+  const debris = [];
+  const muzzleFlashes = [];
+  const flashDuration = 0.17;
+  const muzzleSmokeDuration = 0.67;
+  const trackMarks = [];
+  const trackSpacing = 7;
+  const trackLifetime = 3.2;
+  const dustLifetime = 0.35;
+  const slowTrailLifetime = 0.46;
+  const explosionLifetime = 1.05;
+  let tankExplosion = null;
+  const coverShapes = [
+    { id: 'bar', w: 78, h: 27, pieces: [[0,0,1,1]] },
+    { id: 'block', w: 50, h: 50, pieces: [[0,0,1,1]] },
+    { id: 'elbow', w: 70, h: 65, pieces: [[0,0,0.31,1],[0.31,0.66,0.69,0.34]] },
+    { id: 'tee', w: 72, h: 62, pieces: [[0,0,1,0.36],[0.33,0.36,0.34,0.64]] },
+    { id: 'zigzag', w: 68, h: 54, pieces: [[0,0,0.66,0.5],[0.34,0.5,0.66,0.5]] },
+    { id: 'u', w: 78, h: 60, pieces: [[0,0,0.24,0.65],[0.76,0,0.24,0.65],[0,0.65,1,0.35]] },
+    { id: 'cross', w: 70, h: 70, pieces: [[0.34,0,0.32,1],[0,0.34,0.34,0.32],[0.66,0.34,0.34,0.32]] },
+    { id: 'stairs', w: 74, h: 66, pieces: [[0,0,0.48,1/3],[0.25,1/3,0.5,1/3],[0.52,2/3,0.48,1/3]] }
+  ];
+  const coverMaterials = {
+    wood: { maxHits: 10, passChance: 0.55, base: '#734b35', face: '#a7754c', trim: '#dbad73', detail: '#825639' },
+    stone: { maxHits: Infinity, passChance: 0.20, base: '#4a5c67', face: '#718690', trim: '#a1b5bc', detail: '#5b717c' },
+    brick: { maxHits: 5, passChance: 0.10, base: '#733d36', face: '#ae6250', trim: '#e0a88a', detail: '#7b4138' },
+    steel: { maxHits: Infinity, passChance: 0, base: '#36525a', face: '#5b8d8d', trim: '#bce0d7', detail: '#385c60' }
+  };
+  const coverBands = [[70,212],[185,369],[347,489]];
+  const fallbackCoverSlots = [
+    [[174,92],[276,92],[378,92],[224,205],[358,205],[240,325],[365,354],[238,455]],
+    [[527,105],[634,96],[740,110],[574,209],[713,199],[548,339],[688,350],[625,457]]
+  ];
+  const spawnClearances = [78,W-78].map(x => ({ x:x-82, y:H/2-62, w:164, h:124 }));
+  const editorStorageKey = 'tank-arena-custom-map-v1';
+  const editorShapeNames = {
+    bar: ['长条','Bar'], block: ['方块','Block'], elbow: ['L 形','L shape'],
+    tee: ['T 形','T shape'], zigzag: ['错位形','Zigzag'], u: ['U 形','U shape'],
+    cross: ['十字','Cross'], stairs: ['阶梯','Stairs']
+  };
+  const editorMaterialNames = {
+    wood: ['木箱','Wood'], stone: ['石墙','Stone'], brick: ['砖墙','Brick'], steel: ['钢板','Steel']
+  };
+  let savedEditorMap = null;
+  let editorDraft = null;
+  let editorBrush = '';
+  let editorSelected = null;
+  let editorDrag = null;
+  let editorPreview = null;
+  let playEditorMap = false;
+
+  let tanks = [];
+  let ammoPack = null;
+  const supplyInterval = 15;
+  let supplyTimer = supplyInterval;
+  const maxAmmo = 15;
+  const tankMaxHP = 100;
+  const repairDuration = 2;
+  const repairPackAmount = 60;
+  const rearSlowDuration = 4;
+  const rearSlowSpeed = 0.5;
+  const fractureSlowDuration = 3;
+  const vulnerableDuration = 3;
+  let repairPack = null;
+  let grassLayer;
+  let scores = [0, 0, 0];
+  let lastTime = 0;
+  let gameOver = false;
+  let winnerText = '';
+  const soundStorageKey = 'tank-arena-muted-v1';
+  let soundMuted = false;
+  try { soundMuted = localStorage.getItem(soundStorageKey) === 'true'; } catch {}
+  let audio = null;
+  const lanVisuals = {
+    obstacles, bullets, missiles, missileTrails, missileBlasts, hitEffects, rearSmoke,
+    smokeScreens, debris, muzzleFlashes, trackMarks
+  };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const rectsOverlap = (a, b, pad = 0) =>
+    a.x < b.x + b.w + pad && a.x + a.w > b.x - pad &&
+    a.y < b.y + b.h + pad && a.y + a.h > b.y - pad;
+
+  function circleHitsPiece(x, y, radius, piece) {
+    const cx = clamp(x,piece.x,piece.x+piece.w);
+    const cy = clamp(y,piece.y,piece.y+piece.h);
+    return (x-cx)**2 + (y-cy)**2 < radius**2;
+  }
+
+  const pointInCover = (o, x, y, pad = 0) => o.pieces.some(piece =>
+    x >= piece.x - pad && x <= piece.x + piece.w + pad &&
+    y >= piece.y - pad && y <= piece.y + piece.h + pad
+  );
+
+function makeTank(id, x, y, angle, color) {
+  const type = selection[id-1];
+  return {
+    id, x, y, angle, color, type,
+    moveSpeed: 235 * 0.75 * tankTypes[type].speed,
+    reloadTime: 0.62,
+    speed: 0,
+    fireCooldown: 0,
+    ammo: maxAmmo,
+    ammoRegenTime: tankTypes[type].passive === 'supply' ? ammoRegenInterval : 0,
+    hp: tankMaxHP,
+    alive: true,
+    aimProgress: 0,
+    trackDistance: 0,
+    slowTime: 0,
+    repairTime: 0,
+    repairApplied: 0,
+    repairTotal: repairPackAmount,
+    vulnerableTime: 0,
+    fractureSlowTime: 0,
+    smokeDelay: 0,
+    abilityTime: 0,
+    abilityCooldown: 0,
+    abilityBlocked: 0
+  };
+}
+
+  function tankBox(t) {
+    return { x:t.x, y:t.y, w:tankSize, h:tankSize };
+  }
+
+  // 蓝色坦克左Shift开镜，红色坦克B键开镜。
+  function wantsAim(t) {
+    return keys.has(bindings[t.id-1][5]);
+  }
+
+  // 开镜和松开开镜都需要0.5秒完成。
+  function updateAim(t, dt) {
+    const target = wantsAim(t) ? 1 : 0;
+    const change = dt / 0.5;
+
+    if (t.aimProgress < target)
+      t.aimProgress = Math.min(target, t.aimProgress + change);
+    else if (t.aimProgress > target)
+      t.aimProgress = Math.max(target, t.aimProgress - change);
+  }
+
+  function shuffled(values) {
+    const result = values.slice();
+    for (let i = result.length-1; i > 0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [result[i],result[j]] = [result[j],result[i]];
+    }
+    return result;
+  }
+
+  function makeCover(cx, cy, shape, type, scale, angle) {
+    const vertical = angle%2 === 1;
+    const w = (vertical ? shape.h : shape.w)*scale;
+    const h = (vertical ? shape.w : shape.h)*scale;
+    const x = cx-w/2, y = cy-h/2;
+    const pieces = shape.pieces.map(([px,py,pw,ph]) => {
+      const rotations = [[px,py,pw,ph],[1-py-ph,px,ph,pw],
+        [1-px-pw,1-py-ph,pw,ph],[py,1-px-pw,ph,pw]];
+      const [left,top,width,height] = rotations[angle];
+      return { x:x+left*w,y:y+top*h,w:width*w,h:height*h };
+    });
+    return { x,y,w,h,pieces,type,shape:shape.id,hits:0,maxHits:coverMaterials[type].maxHits };
+  }
+
+  function hasMapRoutes(covers) {
+    const step = 18, margin = 24, radius = tankSize*0.62+2;
+    const cols = Math.floor((W-margin*2)/step)+1;
+    const rows = Math.floor((H-margin*2)/step)+1;
+    const cells = new Uint8Array(rows*cols);
+    const pieces = covers.flatMap(cover => cover.pieces);
+    let openCount = 0;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const x = margin+col*step, y = margin+row*step;
+        if (!pieces.some(piece => circleHitsPiece(x,y,radius,piece))) {
+          cells[row*cols+col] = 1;
+          openCount++;
+        }
+      }
+    }
+    const spawnRow = Math.round((H/2-margin)/step);
+    const start = spawnRow*cols + Math.round((78-margin)/step);
+    const target = spawnRow*cols + Math.round((W-78-margin)/step);
+    if (!cells[start] || !cells[target]) return false;
+    const visited = [start];
+    cells[start] = 2;
+    const routes = [false,false,false];
+    const directions = [[-1,0],[1,0],[0,-1],[0,1]];
+    for (let index = 0; index < visited.length; index++) {
+      const i = visited[index];
+      const col = i%cols, row = Math.floor(i/cols);
+      const x = margin+col*step, y = margin+row*step;
+      for (const [dx,dy] of directions) {
+        const nextCol = col+dx, nextRow = row+dy;
+        if (nextCol < 0 || nextCol >= cols || nextRow < 0 || nextRow >= rows) continue;
+        const next = nextRow*cols+nextCol;
+        const crossesCenter = dx === 1 && x < W/2 && x+step >= W/2;
+        if (!cells[next] || (cells[next] === 2 && !crossesCenter) ||
+            pieces.some(piece => circleHitsPiece(x+dx*step/2,y+dy*step/2,radius,piece))) continue;
+        if (crossesCenter) routes[Math.min(2,Math.floor(y*3/H))] = true;
+        if (cells[next] === 2) continue;
+        cells[next] = 2;
+        visited.push(next);
+      }
+    }
+    return cells[target] === 2 && routes.every(Boolean) && visited.length >= openCount*0.95;
+  }
+
+  function placeMapSide(draft, side, fallback = false) {
+    const shapes = shuffled(coverShapes);
+    const materials = shuffled(['wood','wood','stone','stone','brick','brick','steel','steel']);
+    const bands = shuffled([0,0,0,1,1,1,2,2,2]);
+    for (let i = 0; i < shapes.length; i++) {
+      if (fallback) {
+        const [x,y] = fallbackCoverSlots[side][i];
+        draft.push(makeCover(x,y,shapes[i],materials[i],0.78,(i+side)%4));
+        continue;
+      }
+      const [top,bottom] = coverBands[bands[i]];
+      let placed = false;
+      for (let attempt = 0; attempt < 55; attempt++) {
+        const offset = 130+Math.random()*295;
+        const x = side === 0 ? offset : W-offset;
+        const y = top+Math.random()*(bottom-top);
+        const cover = makeCover(x,y,shapes[i],materials[i],0.81+Math.random()*0.37,
+          Math.floor(Math.random()*4));
+        if (cover.x < 44 || cover.y < 44 || cover.x+cover.w > W-44 || cover.y+cover.h > H-44 ||
+            spawnClearances.some(spawn => rectsOverlap(cover,spawn)) ||
+            draft.some(other => rectsOverlap(cover,other,36))) continue;
+        draft.push(cover);
+        placed = true;
+        break;
+      }
+      if (!placed) return false;
+    }
+    return true;
+  }
+
+  function makeObstacles() {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const draft = [];
+      const first = Math.random() < 0.5 ? 0 : 1;
+      if (placeMapSide(draft,first) && placeMapSide(draft,1-first) && hasMapRoutes(draft)) {
+        obstacles.splice(0,obstacles.length,...draft);
+        return;
+      }
+    }
+    const fallback = [];
+    placeMapSide(fallback,0,true);
+    placeMapSide(fallback,1,true);
+    obstacles.splice(0,obstacles.length,...fallback);
+  }
+
+  function editorCover(item) {
+    return makeCover(item.x,item.y,coverShapes.find(shape => shape.id === item.shape),item.type,1,item.angle);
+  }
+
+  function readEditorMap() {
+    try {
+      const data = JSON.parse(localStorage.getItem(editorStorageKey));
+      if (Array.isArray(data)) {
+        return data.filter(item => item && Number.isFinite(item.x) && item.x >= 0 && item.x <= W &&
+          Number.isFinite(item.y) && item.y >= 0 && item.y <= H &&
+          Number.isInteger(item.angle) && item.angle >= 0 && item.angle < 4 &&
+          coverShapes.some(shape => shape.id === item.shape) && Object.hasOwn(coverMaterials,item.type));
+      }
+    } catch {}
+    return null;
+  }
+
+  function openEditor() {
+    if (!editorDraft) {
+      savedEditorMap = readEditorMap();
+      editorDraft = (savedEditorMap || []).map(item => ({ ...item }));
+    }
+    editorDrag = null;
+    editorPreview = null;
+    editorNotice('','');
+    showScreen('editor');
+  }
+
+  function editorNotice(zh, en) {
+    document.getElementById('editor-status').textContent = tr(zh,en);
+  }
+
+  function saveEditorMap() {
+    savedEditorMap = editorDraft.map(item => ({ ...item }));
+    try {
+      localStorage.setItem(editorStorageKey,JSON.stringify(savedEditorMap));
+      editorNotice('地图已保存。','Map saved.');
+    } catch {
+      editorNotice('地图已保存在这次打开的页面里。','Map saved for this browser session.');
+    }
+  }
+
+  function editorCanPlace(item, ignore = null) {
+    const cover = editorCover(item);
+    if (cover.x < 4 || cover.y < 4 || cover.x+cover.w > W-4 || cover.y+cover.h > H-4) return false;
+    if (cover.pieces.some(piece => [78,W-78].some(x => circleHitsPiece(x,H/2,tankSize+6,piece)))) return false;
+    return !editorDraft.some(existing => existing !== ignore &&
+      editorCover(existing).pieces.some(other => cover.pieces.some(piece => rectsOverlap(piece,other,2))));
+  }
+
+  function editorPoint(event) {
+    const rect = document.getElementById('editor-map').getBoundingClientRect();
+    return { x:(event.clientX-rect.left)*W/rect.width, y:(event.clientY-rect.top)*H/rect.height };
+  }
+
+  function editorBrushItem(shape, point) {
+    const type = document.getElementById('editor-material').value;
+    return { ...point, shape, type, angle:0 };
+  }
+
+  function addEditorCover(shape, point) {
+    if (!coverShapes.some(item => item.id === shape)) return;
+    const item = editorBrushItem(shape,point);
+    if (editorCanPlace(item)) {
+      editorDraft.push(item);
+      editorSelected = item;
+      editorNotice('','');
+    } else {
+      editorNotice('这里太靠近边界、出生点或其他掩体。','Too close to the edge, a spawn, or other cover.');
+    }
+    paintEditor();
+  }
+
+  function selectEditorBrush(shape) {
+    editorBrush = shape;
+    editorSelected = null;
+    editorNotice('','');
+    for (const button of document.getElementById('editor-palette').children) {
+      button.setAttribute('aria-pressed',String(button.dataset.shape === shape));
+    }
+    paintEditor();
+  }
+
+  function renderEditorPalette() {
+    const material = document.getElementById('editor-material');
+    for (const option of material.options) option.textContent = tr(...editorMaterialNames[option.value]);
+    const cards = coverShapes.map(shape => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.icon = '🧱';
+      button.dataset.shape = shape.id;
+      button.draggable = true;
+      button.setAttribute('aria-pressed',String(editorBrush === shape.id));
+      const icon = document.createElement('canvas');
+      icon.width = 56;
+      icon.height = 42;
+      icon.setAttribute('aria-hidden','true');
+      const label = document.createElement('span');
+      label.textContent = tr(...editorShapeNames[shape.id]);
+      button.append(icon,label);
+      const cover = makeCover(28,21,shape,material.value,0.42,0);
+      for (const piece of cover.pieces) drawCoverPiece(piece,cover.type,icon.getContext('2d'));
+      button.addEventListener('click',() => selectEditorBrush(shape.id));
+      button.addEventListener('dragstart',event => {
+        selectEditorBrush(shape.id);
+        event.dataTransfer.setData('application/x-tank-cover',shape.id);
+        event.dataTransfer.effectAllowed = 'copy';
+      });
+      button.addEventListener('dragend',() => {
+        editorPreview = null;
+        paintEditor();
+      });
+      return button;
+    });
+    document.getElementById('editor-palette').replaceChildren(...cards);
+  }
+
+  function paintEditor() {
+    if (screen !== 'editor') return;
+    const surface = document.getElementById('editor-map').getContext('2d');
+    drawArena(surface);
+    surface.save();
+    surface.setLineDash([5,4]);
+    surface.font = 'bold 12px Arial';
+    surface.textAlign = 'center';
+    for (const [index,x] of [78,W-78].entries()) {
+      surface.strokeStyle = playerColors[index];
+      surface.fillStyle = playerColors[index];
+      surface.strokeRect(x-34,H/2-34,68,68);
+      surface.fillText('P'+(index+1),x,H/2+4);
+    }
+    surface.restore();
+    for (const item of editorDraft) {
+      if (editorPreview?.ignore === item) continue;
+      drawEditorCover(item,item === editorSelected ? '#ffe18c' : '');
+    }
+    if (editorPreview) {
+      const valid = editorCanPlace(editorPreview.item,editorPreview.ignore);
+      surface.save();
+      surface.globalAlpha = 0.72;
+      drawEditorCover(editorPreview.item,valid ? '#a7f1c8' : '#ff8787');
+      surface.restore();
+    }
+    document.getElementById('editor-rotate').disabled = !editorSelected;
+    document.getElementById('editor-delete').disabled = !editorSelected;
+  }
+
+  function drawEditorCover(item, outline) {
+    const surface = document.getElementById('editor-map').getContext('2d');
+    const cover = editorCover(item);
+    drawObstacle(cover,surface);
+    if (!outline) return;
+    surface.save();
+    surface.strokeStyle = outline;
+    surface.lineWidth = 2;
+    for (const piece of cover.pieces) surface.strokeRect(piece.x,piece.y,piece.w,piece.h);
+    surface.restore();
+  }
+
+  function setUpEditor() {
+    const field = document.getElementById('editor-map');
+    field.addEventListener('dragover',event => {
+      if (!editorBrush || !Array.from(event.dataTransfer.types).includes('application/x-tank-cover')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      editorPreview = { item:editorBrushItem(editorBrush,editorPoint(event)), ignore:null };
+      paintEditor();
+    });
+    field.addEventListener('dragleave',() => {
+      editorPreview = null;
+      paintEditor();
+    });
+    field.addEventListener('drop',event => {
+      const shape = event.dataTransfer.getData('application/x-tank-cover');
+      if (!shape) return;
+      event.preventDefault();
+      editorPreview = null;
+      addEditorCover(shape,editorPoint(event));
+    });
+    field.addEventListener('pointerdown',event => {
+      if (event.button !== 0 || editorDrag) return;
+      const point = editorPoint(event);
+      const item = editorDraft.find(entry => pointInCover(editorCover(entry),point.x,point.y));
+      if (item) {
+        editorSelected = item;
+        editorDrag = { item,pointer:event.pointerId, dx:item.x-point.x, dy:item.y-point.y };
+        field.setPointerCapture(event.pointerId);
+        paintEditor();
+      } else if (editorBrush) {
+        addEditorCover(editorBrush,point);
+      } else {
+        editorSelected = null;
+        paintEditor();
+      }
+    });
+    field.addEventListener('pointermove',event => {
+      if (editorDrag?.pointer !== event.pointerId) return;
+      const point = editorPoint(event);
+      const { item,dx,dy } = editorDrag;
+      editorPreview = { item:{ ...item,x:point.x+dx,y:point.y+dy }, ignore:item };
+      paintEditor();
+    });
+    field.addEventListener('pointerup',event => {
+      if (editorDrag?.pointer !== event.pointerId) return;
+      if (editorPreview) {
+        if (editorCanPlace(editorPreview.item,editorDrag.item)) {
+          Object.assign(editorDrag.item,editorPreview.item);
+          editorNotice('','');
+        } else {
+          editorNotice('放不下，掩体已留在原位。','Does not fit. Cover stayed in place.');
+        }
+      }
+      editorDrag = null;
+      editorPreview = null;
+      paintEditor();
+    });
+    field.addEventListener('pointercancel',() => {
+      editorDrag = null;
+      editorPreview = null;
+      paintEditor();
+    });
+    document.getElementById('editor-material').addEventListener('change',renderEditorPalette);
+    document.getElementById('editor-rotate').addEventListener('click',() => {
+      if (!editorSelected) return;
+      const item = { ...editorSelected, angle:(editorSelected.angle+1)%4 };
+      if (editorCanPlace(item,editorSelected)) {
+        editorSelected.angle = item.angle;
+        editorNotice('','');
+      } else {
+        editorNotice('周围空间不足，无法旋转。','Not enough room to rotate this cover.');
+      }
+      paintEditor();
+    });
+    document.getElementById('editor-delete').addEventListener('click',() => {
+      if (!editorSelected) return;
+      editorDraft.splice(editorDraft.indexOf(editorSelected),1);
+      editorSelected = null;
+      editorNotice('','');
+      paintEditor();
+    });
+    document.getElementById('editor-save').addEventListener('click',saveEditorMap);
+    document.getElementById('editor-play').addEventListener('click',() => {
+      saveEditorMap();
+      playEditorMap = true;
+      openSelection();
+    });
+    document.getElementById('editor-back').addEventListener('click',() => showScreen('home'));
+  }
+
+  function resetRound() {
+    bullets.length = 0;
+    missiles.length = 0;
+    missileTrails.length = 0;
+    missileBlasts.length = 0;
+    hitEffects.length = 0;
+    rearSmoke.length = 0;
+    smokeScreens.length = 0;
+    debris.length = 0;
+    muzzleFlashes.length = 0;
+    trackMarks.length = 0;
+    tankExplosion = null;
+
+    ammoPack = null;
+    supplyTimer = supplyInterval;
+    repairPack = null;
+
+    if (playEditorMap && savedEditorMap) {
+      obstacles.splice(0,obstacles.length,...savedEditorMap.map(editorCover));
+    } else {
+      makeObstacles();
+    }
+
+    tanks = [
+      makeTank(1, 78, H/2, 0, playerColors[0]),
+      makeTank(2, W-78, H/2, Math.PI, playerColors[1])
+    ];
+
+    gameOver = false;
+    winnerText = '';
+
+    statusEl.textContent =
+      language === 'zh' ? '战斗中！' : 'Battle on!';
+
+    updateAmmoDisplay();
+    updateEffectsDisplay();
+    updateSupplyDisplay();
+  }
+
+  function applyLanguage() {
+    const en = language === 'en';
+
+    document.documentElement.lang = en ? 'en' : 'zh-CN';
+
+    document.querySelector('h1').textContent =
+      en ? '2-Player Tank Battle' : '双人坦克对战';
+
+    document.getElementById('p1label').textContent =
+      en ? '🔵 Player 1' : '🔵 玩家1';
+
+    document.getElementById('p2label').textContent =
+      en ? '🔴 Player 2' : '🔴 玩家2';
+
+    document.getElementById('language').textContent =
+      en ? '中文' : 'English';
+
+    document.getElementById('restart').textContent =
+      en ? 'Restart' : '重新开始';
+
+    updateAmmoDisplay();
+
+    document.getElementById('armor-hint').textContent = en
+      ? 'Damage: front 50 · side 30 · rear 70 + 4 s at half speed. Both supplies appear together every 15 s.'
+      : '正面伤害 50 · 侧面伤害 30 · 后部伤害 70，并减速 4 秒。弹药包和维修包每 15 秒同时刷新。';
+    updateEffectsDisplay();
+    updateSupplyDisplay();
+    localizeMenu();
+    updateSoundButtons();
+    updateControlText();
+
+    if (!gameOver)
+      statusEl.textContent = en ? 'Battle on!' : '战斗中！';
+    else
+      statusEl.textContent = en
+        ? winnerText + ' Press Restart to play again'
+        : winnerText + ' 按“重新开始”继续';
+  }
+
+  function resetAll() {
+    scores = [0,0,0];
+    scoreEls[1].textContent = '0';
+    scoreEls[2].textContent = '0';
+    resetRound();
+  }
+
+  function isBindable(code) {
+    return /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space|Enter|Numpad[0-9])$/.test(code);
+  }
+
+  function loadBindings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(bindingStorageKey));
+      const size = saved?.[0]?.length;
+      if (Array.isArray(saved) && saved.length === 2 && [6, 7].includes(size) &&
+          saved.every(row => Array.isArray(row) && row.length === size && row.every(isBindable))) {
+        const used = new Set(saved.flat());
+        if (used.size === size*2) {
+          if (size === 7) return saved;
+          return saved.map((row, player) => {
+            const ability = [defaultBindings[player][6], 'KeyX', 'KeyZ', 'KeyC', 'KeyV']
+              .find(code => !used.has(code)) || Array.from({length: 26}, (_, i) =>
+                'Key' + String.fromCharCode(65+i)).find(code => !used.has(code));
+            used.add(ability);
+            return [...row, ability];
+          });
+        }
+      }
+    } catch {}
+    return defaultBindings.map(row => row.slice());
+  }
+
+  function saveBindings() {
+    try { localStorage.setItem(bindingStorageKey, JSON.stringify(bindings)); } catch {}
+  }
+
+  function keyLabel(code) {
+    const names = {
+      ShiftLeft: tr('左 Shift', 'Left Shift'), ShiftRight: tr('右 Shift', 'Right Shift'),
+      Space: tr('空格', 'Space'), ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→'
+    };
+    return names[code] || code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, tr('小键盘 ', 'Num '));
+  }
+
+  function tr(zh, en) {
+    return language === 'en' ? en : zh;
+  }
+
+  function updateSoundButtons() {
+    for (const id of ['menu-sound','game-sound']) {
+      const button = document.getElementById(id);
+      button.dataset.icon = soundMuted ? '🔇' : '🔊';
+      button.textContent = soundMuted ? tr('音效关','Sound off') : tr('音效开','Sound on');
+      button.setAttribute('aria-pressed',String(!soundMuted));
+    }
+  }
+
+  function toggleSound() {
+    soundMuted = !soundMuted;
+    try { localStorage.setItem(soundStorageKey,String(soundMuted)); } catch {}
+    if (!soundMuted) unlockSound();
+    if (audio) {
+      const { context, master } = audio;
+      master.gain.setTargetAtTime(soundMuted ? 0 : 0.32,context.currentTime,0.018);
+    }
+    updateSoundButtons();
+  }
+
+  function unlockSound() {
+    if (soundMuted) return;
+    if (!audio) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      try {
+        const context = new AudioContext();
+        const mixer = context.createDynamicsCompressor();
+        mixer.threshold.value = -23;
+        mixer.knee.value = 20;
+        mixer.ratio.value = 3.4;
+        mixer.attack.value = 0.006;
+        mixer.release.value = 0.18;
+        const master = context.createGain();
+        master.gain.value = 0.32;
+        mixer.connect(master);
+        master.connect(context.destination);
+        const channels = context.createStereoPanner
+          ? Array.from({ length:9 },(_,index) => {
+            const channel = context.createStereoPanner();
+            channel.pan.value = index/8-0.5;
+            channel.connect(mixer);
+            return channel;
+          }) : [mixer];
+        const noise = context.createBuffer(1,context.sampleRate,context.sampleRate);
+        const samples = noise.getChannelData(0);
+        let seed = 432959;
+        for (let i = 0; i < samples.length; i++) {
+          seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+          samples[i] = seed/2147483648-1;
+        }
+        audio = { context,master,noise,channels };
+      } catch { return; }
+    }
+    if (audio.context.state === 'suspended') audio.context.resume().catch(() => {});
+  }
+
+  function soundEnvelope(context, start, length, level, attack = 0.005) {
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001,start);
+    gain.gain.exponentialRampToValueAtTime(level,start+attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001,start+length);
+    return gain;
+  }
+
+  function playTone(destination,start,{ from,to,length,level,wave = 'sine',delay = 0,attack = 0.005 }) {
+    const { context } = audio;
+    const time = start+delay;
+    const source = context.createOscillator();
+    source.type = wave;
+    source.frequency.setValueAtTime(from,time);
+    source.frequency.exponentialRampToValueAtTime(to,time+length);
+    const gain = soundEnvelope(context,time,length,level,attack);
+    source.connect(gain);
+    gain.connect(destination);
+    source.start(time);
+    source.stop(time+length);
+  }
+
+  function playNoise(destination,start,{ low,high,end = high,length,level,delay = 0,attack = 0.006 }) {
+    const { context,noise } = audio;
+    const time = start+delay;
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    const cutoff = context.createBiquadFilter();
+    cutoff.type = 'lowpass';
+    cutoff.frequency.setValueAtTime(high,time);
+    cutoff.frequency.exponentialRampToValueAtTime(end,time+length);
+    const rumble = context.createBiquadFilter();
+    rumble.type = 'highpass';
+    rumble.frequency.value = low;
+    const gain = soundEnvelope(context,time,length,level,attack);
+    source.connect(cutoff);
+    cutoff.connect(rumble);
+    rumble.connect(gain);
+    gain.connect(destination);
+    source.start(time,0,length);
+  }
+
+  function playSound(kind,x) {
+    if (soundMuted || audio?.context.state !== 'running') return;
+    const { context,channels } = audio;
+    const output = channels[Math.round(clamp(x/W,0,1)*(channels.length-1))];
+    const time = context.currentTime;
+    const tone = options => playTone(output,time,options);
+    const noise = options => playNoise(output,time,options);
+    switch (kind) {
+      case 'cannon':
+        noise({low:85,high:1800,end:290,length:0.22,level:0.68,attack:0.003});
+        tone({from:116,to:42,length:0.21,level:0.58});
+        tone({from:300,to:105,length:0.075,level:0.12,wave:'triangle'});
+        break;
+      case 'cover':
+        noise({low:145,high:1050,end:370,length:0.12,level:0.29});
+        tone({from:145,to:80,length:0.08,level:0.16,wave:'triangle'});
+        break;
+      case 'armor':
+        noise({low:690,high:3000,end:1250,length:0.11,level:0.26,attack:0.003});
+        tone({from:910,to:475,length:0.125,level:0.16,wave:'triangle'});
+        break;
+      case 'missile':
+        noise({low:100,high:1350,end:390,length:0.4,level:0.52,attack:0.025});
+        tone({from:190,to:440,length:0.24,level:0.20,wave:'triangle',attack:0.026});
+        break;
+      case 'blast':
+      case 'destroy': {
+        const heavy = kind === 'destroy';
+        noise({low:36,high:2000,end:170,length:heavy ? 0.85 : 0.53,level:heavy ? 0.92 : 0.67,attack:0.004});
+        tone({from:heavy ? 94 : 112,to:33,length:heavy ? 0.62 : 0.38,level:0.72});
+        noise({low:470,high:1750,end:380,length:0.33,level:0.19,delay:0.07,attack:0.026});
+        break;
+      }
+      case 'ammo':
+      case 'repair': {
+        const root = kind === 'ammo' ? 392 : 330;
+        tone({from:root,to:root,length:0.16,level:0.21,wave:'triangle',attack:0.012});
+        tone({from:root*1.5,to:root*1.5,length:0.22,level:0.17,delay:0.055});
+        break;
+      }
+    }
+  }
+
+  function actionLabels() {
+    return tr(['前进','倒车','左转','右转','开火','开镜','技能'],
+      ['Forward','Reverse','Turn left','Turn right','Fire','Aim','Ability']);
+  }
+
+  function updateControlText() {
+    const names = actionLabels();
+    const rows = bindings.map((row, player) =>
+      'P' + (player+1) + ' · ' + row.map((code, action) => names[action] + ' ' + keyLabel(code)).join(' / '));
+    document.getElementById('tutorial-keys').textContent = rows.join('\n');
+    document.getElementById('help').textContent = lan?.token
+      ? rows[0].replace(/^P1/, 'P' + (lan.seat + 1)) : rows.join('\n');
+    document.getElementById('hint').textContent = tr(
+      '普通射击有 ±10° 偏差，按住开镜键 0.5 秒可收窄散布。',
+      'Normal shots have ±10° spread. Hold Aim for 0.5 s to tighten it.');
+  }
+
+  function localizeMenu() {
+    const labels = {
+      'menu-start': ['开始游戏', 'Start game'], 'menu-tutorial': ['教程', 'Tutorial'],
+      'menu-editor': ['地图编辑器','Map editor'], 'editor-title': ['地图编辑器','Map editor'],
+      'editor-hint': ['把掩体拖进地图，或先选形状再点空地。拖动已放置的掩体可以移动。',
+        'Drag cover onto the map, or choose a shape and click empty ground. Drag placed cover to move it.'],
+      'editor-material-label': ['材质','Material'], 'editor-rotate': ['旋转 90°','Rotate 90°'],
+      'editor-delete': ['删除所选','Delete selected'], 'editor-save': ['保存地图','Save map'],
+      'editor-play': ['用这张图对战','Play this map'], 'editor-back': ['返回主菜单','Back to menu'],
+      'menu-controls': ['自定义键位', 'Customize keys'], 'tutorial-title': ['教程', 'Tutorial'],
+      'controls-title': ['自定义键位', 'Customize keys'], 'binding-action': ['动作', 'Action'],
+      'controls-defaults': ['恢复默认键位', 'Restore defaults'], 'game-home': ['主菜单', 'Main menu'],
+      'tutorial-back': ['返回主菜单', 'Back to menu'], 'controls-back': ['返回主菜单', 'Back to menu'],
+      'menu-language': ['English', '中文'], 'selection-title': ['选择坦克','Choose a tank'],
+      'menu-lan': ['在线联机','Online multiplayer'], 'lan-title': ['在线联机','Online multiplayer'],
+      'toy-create': ['创建房间','Create room'], 'toy-join': ['加入房间','Join room'],
+      'toy-code-label': ['六位房间码','Six-character code'], 'lan-address': ['房间码','Room code'],
+      'toy-copy': ['复制房间码','Copy room code'],
+      'lan-start': ['开始选车','Choose tanks'], 'lan-back': ['返回主菜单','Back to menu'],
+      'selection-instructions': ['两位玩家都确认后开始。','The match starts when both players confirm.'],
+      'selection-back': ['返回主菜单','Back to menu']
+    };
+    for (const [id, pair] of Object.entries(labels)) document.getElementById(id).textContent = tr(...pair);
+    const rules = tr([
+      '两人共用一把键盘。前进和倒车沿车头方向移动，左转和右转改变车身朝向。',
+      '坦克有 100 点血量。正面中弹扣 50，侧面扣 30，后部扣 70 并着火减速 4 秒。',
+      '黄色弹药箱和绿色维修包每 15 秒同时刷新。弹药箱补满弹药，并缩短 70% 的剩余技能冷却；维修包在 2 秒内恢复 60 点血量。',
+      '木箱中 10 发破坏，砖墙中 5 发破坏。石墙打不碎，少量炮弹能穿透。钢板打不碎，也挡住所有普通炮弹。'
+    ], [
+      'Two players share one keyboard. Use Forward and Reverse to drive and Left and Right to turn.',
+      'Each tank has 100 HP. Front hits deal 50, side hits 30, and rear hits 70 and slow the tank for 4 seconds.',
+      'Both supplies refresh every 15 seconds. Ammo boxes refill shells and reduce the remaining ability cooldown by 70%. Repair kits restore 60 HP over 2 seconds.',
+      'Wood breaks after 10 hits and brick after 5. Stone is permanent, but some shells pass through. Steel is permanent and blocks all shells.'
+    ]);
+    document.getElementById('tutorial-rules').replaceChildren(...rules.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }));
+    if (screen === 'controls') renderBindings();
+    if (screen === 'selection') renderSelection();
+    if (screen === 'editor') renderEditorPalette();
+  }
+
+  function renderBindings(message) {
+    const rows = actionLabels().map((label, action) => {
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = label;
+      row.append(heading);
+      bindings.forEach((playerBindings, player) => {
+        const cell = document.createElement('td');
+        const button = document.createElement('button');
+        button.dataset.icon = '⌨️';
+        const active = pendingBinding?.player === player && pendingBinding.action === action;
+        button.type = 'button';
+        button.textContent = keyLabel(playerBindings[action]);
+        button.setAttribute('aria-label', 'P' + (player+1) + ' ' + label + ' · ' + button.textContent);
+        button.setAttribute('aria-pressed', String(active));
+        button.addEventListener('click', () => {
+          pendingBinding = { player, action };
+          renderBindings();
+        });
+        cell.append(button);
+        row.append(cell);
+      });
+      return row;
+    });
+    document.getElementById('binding-rows').replaceChildren(...rows);
+    document.getElementById('binding-hint').textContent = message || (pendingBinding
+      ? tr('按下新键，或按 Esc 取消。', 'Press a new key, or Esc to cancel.')
+      : tr('点击想修改的键位。', 'Select an action to change its key.'));
+  }
+
+  function showScreen(next) {
+    if (next === 'home') playEditorMap = false;
+    screen = next;
+    pendingBinding = null;
+    keys.clear();
+    const screens = { home: 'menu-home', lan: 'lan-screen', tutorial: 'tutorial-screen', controls: 'controls-screen', editor: 'editor-screen',
+      selection: 'selection-screen', game: 'game-screen' };
+    for (const [name, id] of Object.entries(screens)) document.getElementById(id).hidden = name !== screen;
+    if (screen === 'controls') renderBindings();
+    if (screen === 'selection') renderSelection();
+    if (screen === 'editor') {
+      renderEditorPalette();
+      paintEditor();
+    }
+    document.getElementById('restart').hidden = lan?.seat === 1;
+    updateControlText();
+  }
+
+
+  const roomCodePattern = /^[A-HJ-NP-Z2-9]{6}$/;
+
+  function toyApiPath(route) {
+    const base = window.TANK_TOY_API;
+    if (base === 'same-origin') return route;
+    try {
+      const url = new URL(base);
+      const loopback = ['localhost','127.0.0.1'].includes(location.hostname) &&
+        ['localhost','127.0.0.1'].includes(url.hostname);
+      if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) ||
+          url.username || url.password || url.search || url.hash) return null;
+      return url.href.replace(/\/$/,'') + route;
+    } catch { return null; }
+  }
+
+  function openToyLobby() {
+    showScreen('lan');
+    document.getElementById('lan-start').hidden = true;
+    document.getElementById('toy-room-actions').hidden = false;
+    document.getElementById('toy-share').hidden = true;
+    document.getElementById('toy-copy-status').textContent = '';
+    document.getElementById('lan-status').textContent = toyApiPath('/api/join')
+      ? tr('一人创建房间，另一人打开同一个 Toy 链接并输入房间码。',
+        'One player creates a room. The other opens this Toy and enters its code.')
+      : tr('联机服务器尚未配置，暂时可以玩同键盘模式。',
+        'Online service is not configured yet. Shared-keyboard play is available.');
+  }
+
+  function roomUnavailable(status, code) {
+    if (status === 404 && code) return tr('找不到该房间，请向房主核对房间码。','Room not found. Check the code with the host.');
+    if (status === 409) return tr('这个房间已有两位玩家。','Both seats are taken.');
+    if (status === 503) return tr('服务器房间已满，请稍后再试。','The server is full. Try again in a moment.');
+    return tr('连接失败，请确认联机服务器和 Toy 的自有 API 权限已启用。',
+      'Could not connect. Check the server and the Toy external API permission.');
+  }
+
+  async function joinLan(code) {
+    const endpoint = toyApiPath('/api/join');
+    if (lan || !endpoint) return;
+    const status = document.getElementById('lan-status');
+    if (code && !roomCodePattern.test(code)) {
+      status.textContent = tr('请输入六位有效房间码。','Enter a valid six-character room code.');
+      return;
+    }
+    const actions = document.getElementById('toy-room-actions');
+    actions.hidden = true;
+    const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve() };
+    lan = session;
+    status.textContent = tr('正在连接联机服务器…','Connecting to the online server…');
+    try {
+      const response = await fetch(endpoint,{
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code })
+      });
+      if (!response.ok) {
+        if (lan === session) {
+          lan = null;
+          actions.hidden = false;
+          status.textContent = roomUnavailable(response.status,code);
+        }
+        return;
+      }
+      Object.assign(session,await response.json());
+      if (lan !== session) {
+        relayLan(session,'leave',null,true);
+        return;
+      }
+      document.getElementById('toy-code-display').value = session.roomCode;
+      document.getElementById('toy-share').hidden = false;
+      const source = new EventSource(toyApiPath('/api/events') + '?token=' + encodeURIComponent(session.token));
+      session.source = source;
+      source.addEventListener('roster',event => {
+        if (lan !== session) return;
+        session.ready = JSON.parse(event.data).ready;
+        updateLanLobby(session);
+      });
+      source.addEventListener('frame',event => {
+        if (lan === session && session.ready && session.seat === 1) receiveLanFrame(JSON.parse(event.data));
+      });
+      source.addEventListener('input',event => {
+        if (lan !== session || !session.ready || session.seat !== 0) return;
+        const { action,down } = JSON.parse(event.data);
+        setLanInput(1,action,down);
+      });
+      source.addEventListener('release',() => {
+        if (lan === session && session.seat === 0) clearNetworkKeys(1);
+      });
+      const endRoom = message => {
+        source.close();
+        lan = null;
+        openToyLobby();
+        status.textContent = message;
+      };
+      source.addEventListener('closed',() => {
+        if (lan === session) endRoom(tr('房主已关闭房间。','The host closed the room.'));
+      });
+      source.onerror = () => {
+        if (lan !== session) return;
+        if (source.readyState === 2) {
+          endRoom(tr('连接已断开，请重新进入房间。','Disconnected. Join the room again.'));
+          return;
+        }
+        session.ready = false;
+        updateLanLobby(session);
+        status.textContent = tr('连接中断，正在重连…','Connection interrupted. Reconnecting…');
+      };
+    } catch {
+      if (lan === session) {
+        lan = null;
+        if (session.token) relayLan(session,'leave',null,true);
+        actions.hidden = false;
+        status.textContent = roomUnavailable(0,code);
+      }
+    }
+  }
+
+  async function copyToyCode() {
+    const code = document.getElementById('toy-code-display');
+    const status = document.getElementById('toy-copy-status');
+    try {
+      await navigator.clipboard.writeText(code.value);
+      status.textContent = tr('房间码已复制。','Room code copied.');
+    } catch {
+      code.focus();
+      code.select();
+      status.textContent = tr('已选中房间码，请按 Ctrl+C 复制。','Code selected. Press Ctrl+C to copy.');
+    }
+  }
+
+  function updateLanLobby(session) {
+    if (!session.ready && screen !== 'lan') {
+      session.held.clear();
+      showScreen('lan');
+    }
+    document.getElementById('lan-start').hidden = !session.ready || session.seat !== 0;
+    const message = session.ready
+      ? (session.seat === 0 ? tr('两位玩家已连接。你是玩家 1。', 'Both players connected. You are Player 1.')
+        : tr('你是玩家 2，等待房主开始。', 'You are Player 2. Waiting for the host.'))
+      : tr('等待另一位玩家加入…', 'Waiting for the other player…');
+    document.getElementById('lan-status').textContent = message;
+  }
+
+  function relayLan(session, kind, data, keepalive = false) {
+    return fetch(toyApiPath('/api/relay'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: session.token, kind, data }),
+      keepalive
+    }).catch(() => {});
+  }
+
+  function leaveLan() {
+    const session = lan;
+    lan = null;
+    session?.source?.close();
+    if (session?.token) relayLan(session, 'leave', null, true);
+    showScreen('home');
+  }
+
+  function queueLanInput(kind, data) {
+    const session = lan;
+    session.queue = session.queue.then(() => {
+      if (lan === session && session.ready) return relayLan(session, kind, data);
+    });
+  }
+
+  function clearNetworkKeys(player) {
+    for (const code of bindings[player]) keys.delete(code);
+  }
+
+  function setLanInput(player, action, down) {
+    if (screen === 'selection') {
+      if (down) applySelection(player, action);
+      return;
+    }
+    if (screen !== 'game') return;
+    const code = bindings[player][action];
+    if (!down) {
+      keys.delete(code);
+      return;
+    }
+    if (action === 6 && !keys.has(code)) useAbility(tanks[player]);
+    keys.add(code);
+  }
+
+  function networkKey(event, code, down) {
+    if (!lan?.ready || !['selection','game'].includes(screen)) return false;
+    const action = bindings[0].indexOf(code);
+    if (action === -1) return false;
+    event.preventDefault();
+    if (down) {
+      if (event.repeat || lan.held.has(action)) return true;
+      lan.held.add(action);
+    } else {
+      if (!lan.held.delete(action)) return true;
+    }
+    if (lan.seat === 0) setLanInput(0, action, down);
+    else queueLanInput('input', { action, down });
+    return true;
+  }
+
+  function sendLanFrame(timestamp) {
+    const session = lan;
+    if (!session?.ready || session.seat !== 0 || session.sending ||
+        timestamp < session.nextFrame || !['selection','game'].includes(screen)) return;
+    const data = { screen, selection, selectionReady };
+    if (screen === 'game') {
+      Object.assign(data, { tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals: lanVisuals });
+    }
+    session.sending = true;
+    const elapsed = timestamp-session.nextFrame;
+    session.nextFrame += (Math.floor(elapsed/lanFrameInterval)+1)*lanFrameInterval;
+    relayLan(session, 'frame', data).finally(() => { session.sending = false; });
+  }
+
+  function receiveLanFrame(data) {
+    const changedScreen = screen !== data.screen;
+    const changedSelection = selection.some((value,i) =>
+      value !== data.selection[i] || selectionReady[i] !== data.selectionReady[i]);
+    for (let i = 0; i < 2; i++) {
+      selection[i] = data.selection[i];
+      selectionReady[i] = data.selectionReady[i];
+    }
+    if (changedScreen) {
+      showScreen(data.screen);
+      if (screen === 'game') canvas.focus({ preventScroll: true });
+    } else if (screen === 'selection' && changedSelection) {
+      renderSelection();
+    }
+    if (screen !== 'game') return;
+    ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion } = data);
+    for (const [id, list] of Object.entries(lanVisuals)) {
+      list.splice(0, list.length, ...data.visuals[id]);
+    }
+    for (let i = 1; i <= 2; i++) scoreEls[i].textContent = String(scores[i]);
+    const winner = tanks.find(tank => tank.alive)?.id;
+    winnerText = gameOver ? tr('玩家'+winner+'获胜！', 'Player '+winner+' wins!') : '';
+    statusEl.textContent = gameOver ? winnerText : tr('战斗中！','Battle on!');
+    updateAmmoDisplay();
+  }
+
+  function renderSelection() {
+    selection.forEach((type, player) => {
+      const id = player + 1;
+      const keys = bindings[lan?.token ? 0 : player];
+      document.getElementById('selection-name-'+id).textContent = 'P' + id + ' · ' + tr(...tankTypes[type].name);
+      const icon = document.getElementById('selection-icon-'+id);
+      const surface = icon.getContext('2d');
+      surface.clearRect(0, 0, icon.width, icon.height);
+      surface.save();
+      surface.translate(icon.width/2, icon.height/2);
+      surface.scale(2.2, 2.2);
+      if (player === 1) surface.rotate(Math.PI);
+      drawTankHull({ id, type, color: playerColors[player] }, surface);
+      surface.restore();
+      document.getElementById('selection-info-'+id).textContent = tr(...tankTypes[type].detail);
+      const abilityText = tankTypes[type].passive ? tr('被动技能', 'Passive ability')
+        : keyLabel(keys[6]) + tr(' 技能', ' ability');
+      document.getElementById('selection-keys-'+id).textContent =
+        keyLabel(keys[2]) + ' / ' + keyLabel(keys[3]) + tr(' 切换 · ', ' to choose · ') +
+        keyLabel(keys[4]) + tr(' 确认 · ', ' to confirm · ') + abilityText;
+      const status = document.getElementById('selection-ready-'+id);
+      status.textContent = selectionReady[player] ? tr('已确认','Ready') : tr('等待选车','Choosing');
+      status.dataset.ready = String(selectionReady[player]);
+    });
+  }
+
+  function collidesObstacle(x, y) {
+    const radius = tankSize * 0.62;
+
+    if (
+      x < radius || x > W-radius ||
+      y < radius || y > H-radius
+    ) return true;
+
+    return obstacles.some(o => o.pieces.some(piece => circleHitsPiece(x,y,radius,piece)));
+  }
+
+  function moveTank(t, forward, backward, left, right, dt) {
+    if (!t.alive || gameOver) return;
+
+    const turnSpeed = 2.8 * (1 - 0.5 * t.aimProgress);
+
+    if (left) t.angle -= turnSpeed * dt;
+    if (right) t.angle += turnSpeed * dt;
+
+    let direction = 0;
+    if (forward) direction++;
+    if (backward) direction--;
+
+    if (!direction) return;
+
+    const slowFactor = t.slowTime > 0 || t.fractureSlowTime > 0 ? rearSlowSpeed : 1;
+    const boostFactor = t.abilityTime > 0 ? tankTypes[t.type].boost || 1 : 1;
+    const step = t.moveSpeed * (1 - 0.3 * t.aimProgress) * slowFactor * boostFactor * dt * direction;
+
+    const oldX = t.x;
+    const oldY = t.y;
+    const nx = oldX + Math.cos(t.angle) * step;
+    const ny = oldY + Math.sin(t.angle) * step;
+
+    if (!collidesObstacle(nx, t.y)) t.x = nx;
+    if (!collidesObstacle(t.x, ny)) t.y = ny;
+    leaveTrackMarks(t, oldX, oldY, direction);
+  }
+
+  function leaveTrackMarks(t, oldX, oldY, direction) {
+    const dx = t.x - oldX;
+    const dy = t.y - oldY;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) return;
+
+    for (let offset = trackSpacing - t.trackDistance; offset <= distance; offset += trackSpacing) {
+      const progress = offset / distance;
+      trackMarks.push({
+        x: oldX + dx * progress,
+        y: oldY + dy * progress,
+        angle: t.angle,
+        direction,
+        slowed: t.slowTime > 0 || t.fractureSlowTime > 0,
+        age: 0
+      });
+    }
+    t.trackDistance = (t.trackDistance + distance) % trackSpacing;
+  }
+
+  function updateAmmoDisplay() {
+    if (tanks.length < 2) return;
+
+    document.getElementById('p1ammo').textContent =
+      language === 'zh'
+        ? `弹药：${tanks[0].ammo}/${maxAmmo}`
+        : `Ammo: ${tanks[0].ammo}/${maxAmmo}`;
+
+    document.getElementById('p2ammo').textContent =
+      language === 'zh'
+        ? `弹药：${tanks[1].ammo}/${maxAmmo}`
+        : `Ammo: ${tanks[1].ammo}/${maxAmmo}`;
+  }
+
+  function getTankEffects(tank) {
+    const type = tankTypes[tank.type];
+    return [
+      ['burn', tank.slowTime, rearSlowDuration],
+      ['repair', tank.repairTime, repairDuration],
+      ['vulnerable', tank.vulnerableTime, vulnerableDuration],
+      ['fractureSlow', tank.fractureSlowTime, fractureSlowDuration],
+      ['reloadSupply', tank.ammoRegenTime, ammoRegenInterval],
+      [type.effect, tank.abilityTime, type.duration],
+      ['cooldown', tank.abilityCooldown, type.cooldown],
+      ['blocked', tank.abilityBlocked, 1.5]
+    ].filter(([id, remaining]) => id && remaining > 0);
+  }
+
+  function updateSupplyDisplay() {
+    const label = document.getElementById('supply-countdown');
+    const seconds = Math.max(0, Math.ceil(supplyTimer - 1e-9));
+    const text = tr('📦 补给刷新 ' + seconds + ' 秒', '📦 Supplies in ' + seconds + 's');
+    if (label.textContent !== text) label.textContent = text;
+  }
+
+  function updateEffectsDisplay() {
+    for (const tank of tanks) {
+      const player = tank.id - 1;
+      const type = tankTypes[tank.type];
+      const title = document.getElementById('p' + tank.id + 'effects');
+      const text = 'P' + tank.id + ' · ' + tr(...type.name) + ' · ' +
+        tr('血量 ', 'HP ') + tank.hp + '/' + tankMaxHP;
+      if (title.textContent !== text) title.textContent = text;
+
+      const active = getTankEffects(tank);
+      const elements = active.map(([id, remaining, duration]) => {
+        const view = effectView(player, id);
+        const label = tr(...effectLabels[id]) + ' ' + Math.ceil(remaining) + tr('秒','s');
+        if (view.label.textContent !== label) view.label.textContent = label;
+        view.fill.style.transform = 'scaleX(' + clamp(remaining/duration, 0, 1) + ')';
+        return view.tile;
+      });
+      if (!elements.length) {
+        const empty = effectView(player, 'none').tile;
+        empty.textContent = tr('无状态', 'No effects');
+        elements.push(empty);
+      }
+      const order = active.map(([id]) => id).join(',') || 'none';
+      if (order !== currentEffectKeys[player]) {
+        document.getElementById('p' + tank.id + 'effect-list').replaceChildren(...elements);
+        currentEffectKeys[player] = order;
+      }
+    }
+  }
+
+  function effectView(player, id) {
+    const views = effectViews[player];
+    if (views.has(id)) return views.get(id);
+    const tile = document.createElement('span');
+    const label = document.createElement('span');
+    const track = document.createElement('span');
+    const fill = document.createElement('span');
+    tile.className = id === 'none' ? 'effect-empty' : 'effect-tile';
+    tile.dataset.effect = id;
+    if (id !== 'none') {
+      track.className = 'effect-track';
+      track.setAttribute('aria-hidden', 'true');
+      fill.className = 'effect-fill';
+      track.append(fill);
+      tile.append(label, track);
+    }
+    const view = { tile, label, fill };
+    views.set(id, view);
+    return view;
+  }
+
+  function fire(t) {
+    if (
+      !t.alive || gameOver ||
+      t.fireCooldown > 0 || t.ammo <= 0
+    ) return;
+
+    const muzzle = tankSize * 0.72;
+    const aim = t.aimProgress;
+    const precise = t.type === 4 && t.abilityTime > 0;
+
+    // 腰射时散布为±10°，开镜时逐渐缩小到0°。
+    const spread =
+      (Math.random() * 20 - 10) *
+      Math.PI / 180 * (precise ? 0 : 1 - aim);
+
+    const shotAngle = t.angle + spread;
+
+    const bx = t.x + Math.cos(shotAngle)*muzzle;
+    const by = t.y + Math.sin(shotAngle)*muzzle;
+    const shellSpeed = 430 * (1 + 0.2*aim) * (precise ? 1.3 : 1);
+
+    muzzleFlashes.push({ x: bx, y: by, angle: shotAngle, age: 0 });
+    bullets.push({
+      x: bx, y: by,
+      prevX: bx, prevY: by,
+      vx: Math.cos(shotAngle)*shellSpeed,
+      vy: Math.sin(shotAngle)*shellSpeed,
+      owner: t.id,
+      damageScale: tankTypes[t.type].damageScale ?? 1,
+      fracture: tankTypes[t.type].passive === 'fracture',
+      life: 2.2,
+      hitObstacles: new Set()
+    });
+
+    t.fireCooldown =
+      t.reloadTime * (1 + (1/0.7 - 1) * aim);
+
+    t.ammo--;
+    if (precise) t.abilityTime = 0;
+    playSound('cannon',t.x);
+    updateAmmoDisplay();
+  }
+
+  function useAbility(tank) {
+    if (gameOver || !tank.alive || tank.abilityCooldown > 0) return;
+    if (tankTypes[tank.type].passive) return;
+    if (tank.type === 3 && (tank.hp >= tankMaxHP || tank.repairTime > 0)) return;
+    if (tank.type === 1 && !deploySandbag(tank)) {
+      tank.abilityBlocked = 1.5;
+      return;
+    }
+    const type = tankTypes[tank.type];
+    tank.abilityBlocked = 0;
+    tank.abilityCooldown = type.cooldown;
+    tank.abilityTime = type.duration;
+    if (tank.type === 0) {
+      const distance = smokeWallDepth/2+tankSize+6;
+      smokeScreens.push({
+        x:tank.x+Math.cos(tank.angle)*distance,
+        y:tank.y+Math.sin(tank.angle)*distance,
+        angle:tank.angle, width:smokeWallWidth, depth:smokeWallDepth, time:type.duration
+      });
+    }
+    if (tank.type === 3) beginRepair(tank, 30);
+    if (tank.type === 7) launchMissiles(tank);
+  }
+
+  function launchMissiles(tank) {
+    const dx = Math.cos(tank.angle);
+    const dy = Math.sin(tank.angle);
+    const offsets = Math.random() < 0.5 ? [0] : [-8, 8];
+    playSound('missile',tank.x);
+    for (const offset of offsets) {
+      missiles.push({
+        x: tank.x + dx*20 - dy*offset,
+        y: tank.y + dy*20 + dx*offset,
+        vx: dx*missileSpeed,
+        vy: dy*missileSpeed,
+        angle: tank.angle,
+        owner: tank.id,
+        age: 0
+      });
+    }
+  }
+
+  function deploySandbag(tank) {
+    const dx = Math.cos(tank.angle);
+    const dy = Math.sin(tank.angle);
+    const facingSideways = Math.abs(dx) >= Math.abs(dy);
+    const w = facingSideways ? 19 : 45;
+    const h = facingSideways ? 45 : 19;
+    const x = tank.x + dx*49 - w/2;
+    const y = tank.y + dy*49 - h/2;
+    const piece = { x, y, w, h };
+    if (x < 7 || y < 7 || x+w > W-7 || y+h > H-7 ||
+        obstacles.some(o => o.pieces.some(p => rectsOverlap(piece,p,2))) ||
+        tanks.some(t => t.alive && rectsOverlap(piece, {
+          x: t.x-tankSize/2, y: t.y-tankSize/2, w: tankSize, h: tankSize
+        }, 3))) return false;
+    obstacles.push({ ...piece, type: 'sandbag', owner: tank.id, pieces: [piece] });
+    return true;
+  }
+
+  function updateAbilities(dt) {
+    for (const tank of tanks) {
+      tank.abilityTime = tank.abilityTime <= dt + 1e-9 ? 0 : tank.abilityTime - dt;
+      tank.abilityCooldown = tank.abilityCooldown <= dt + 1e-9 ? 0 : tank.abilityCooldown - dt;
+      tank.abilityBlocked = Math.max(0, tank.abilityBlocked - dt);
+      tank.vulnerableTime = tank.vulnerableTime <= dt + 1e-9 ? 0 : tank.vulnerableTime - dt;
+      tank.fractureSlowTime = tank.fractureSlowTime <= dt + 1e-9 ? 0 : tank.fractureSlowTime - dt;
+      if (tank.ammoRegenTime > 0) {
+        tank.ammoRegenTime -= dt;
+        if (tank.ammoRegenTime <= 1e-9) {
+          const ticks = 1 + Math.floor((1e-9 - tank.ammoRegenTime) / ammoRegenInterval);
+          tank.ammoRegenTime += ticks*ammoRegenInterval;
+          if (tank.ammo < maxAmmo) {
+            tank.ammo = Math.min(maxAmmo, tank.ammo + ticks);
+            updateAmmoDisplay();
+          }
+        }
+      }
+    }
+    for (let i = smokeScreens.length - 1; i >= 0; i--) {
+      smokeScreens[i].time -= dt;
+      if (smokeScreens[i].time <= 1e-9) smokeScreens.splice(i, 1);
+    }
+  }
+
+  function smokeWallFootprint(wall) {
+    const elapsed = tankTypes[0].duration-wall.time;
+    const progress = clamp(elapsed/smokeWallExpandTime,0,1);
+    const spread = 1-(1-progress)**3;
+    const width = wall.width*(0.12+0.88*spread);
+    const depth = wall.depth*(0.18+0.82*spread);
+    const shift = (wall.depth-depth)/2;
+    const cos = Math.cos(wall.angle), sin = Math.sin(wall.angle);
+    return { x:wall.x-cos*shift,y:wall.y-sin*shift, width,depth,cos,sin,spread };
+  }
+
+  function insideSmoke(tank) {
+    return smokeScreens.some(wall => {
+      const {x,y,width,depth,cos,sin} = smokeWallFootprint(wall);
+      const dx = tank.x-x, dy = tank.y-y;
+      return Math.abs(dx*cos+dy*sin) < depth/2 && Math.abs(-dx*sin+dy*cos) < width/2;
+    });
+  }
+
+  function findSupplySpot(other) {
+    const isOpen = (x, y) => !obstacles.some(o => pointInCover(o,x,y,22)) &&
+      !tanks.some(t => Math.hypot(x-t.x,y-t.y) < 85) &&
+      (!other || Math.hypot(x-other.x,y-other.y) >= 55);
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const x = 45 + Math.random() * (W - 90);
+      const y = 45 + Math.random() * (H - 90);
+      if (isOpen(x,y)) return { x, y, radius: 13 };
+    }
+    for (let y = 45; y <= H-45; y += 32) {
+      for (let x = 45; x <= W-45; x += 32) {
+        if (isOpen(x,y)) return { x, y, radius: 13 };
+      }
+    }
+    return null;
+  }
+
+  function spawnSupplies() {
+    const nextAmmo = findSupplySpot(null);
+    if (!nextAmmo) return;
+    const nextRepair = findSupplySpot(nextAmmo);
+    if (!nextRepair) return;
+    ammoPack = nextAmmo;
+    repairPack = nextRepair;
+  }
+
+  function beginRepair(tank, amount) {
+    playSound('repair',tank.x);
+    tank.repairTime = repairDuration;
+    tank.repairApplied = 0;
+    tank.repairTotal = amount;
+  }
+
+  function updateRepairs(dt) {
+    for (const tank of tanks) {
+      tank.slowTime = tank.slowTime <= dt + 1e-9 ? 0 : tank.slowTime - dt;
+      if (tank.repairTime <= 0) continue;
+      tank.repairTime = tank.repairTime <= dt + 1e-9 ? 0 : tank.repairTime - dt;
+      const restored = Math.floor(tank.repairTotal * (1 - tank.repairTime / repairDuration) + 1e-9);
+      tank.hp = Math.min(tankMaxHP, tank.hp + restored - tank.repairApplied);
+      tank.repairApplied = restored;
+    }
+    if (!repairPack) return;
+    const recipient = tanks.find(t => t.alive && t.hp < tankMaxHP && t.repairTime === 0 &&
+      Math.hypot(t.x-repairPack.x,t.y-repairPack.y) < tankSize*0.65 + repairPack.radius);
+    if (recipient) {
+      beginRepair(recipient, repairPackAmount);
+      repairPack = null;
+    }
+  }
+
+  function applyArmorHit(tank, bullet) {
+    const sx = bullet.prevX - tank.x;
+    const sy = bullet.prevY - tank.y;
+    const dx = bullet.x - bullet.prevX;
+    const dy = bullet.y - bullet.prevY;
+    const travel = dx*dx + dy*dy;
+    const projection = sx*dx + sy*dy;
+    const outside = sx*sx + sy*sy - (tankSize*0.58)**2;
+    let entry = 0;
+    if (travel > 0 && outside > 0) {
+      entry = clamp((-projection - Math.sqrt(Math.max(0, projection*projection-travel*outside))) / travel, 0, 1);
+    }
+    const x = sx + dx*entry;
+    const y = sy + dy*entry;
+    const alignment = (x*Math.cos(tank.angle) + y*Math.sin(tank.angle)) / (Math.hypot(x,y) || 1);
+    let damage = 30;
+    if (alignment >= Math.SQRT1_2) damage = 50;
+    if (alignment <= -Math.SQRT1_2) {
+      damage = 70;
+      tank.slowTime = rearSlowDuration;
+    }
+    const multiplier = (bullet.damageScale ?? 1) * (tank.vulnerableTime > 0 ? 1.3 : 1);
+    tank.hp = Math.max(0, tank.hp - Math.round(damage*multiplier));
+    if (bullet.fracture && tank.hp > 0) {
+      tank.vulnerableTime = vulnerableDuration;
+      tank.fractureSlowTime = fractureSlowDuration;
+    }
+    return { x: tank.x + x, y: tank.y + y };
+  }
+
+  function spawnObstacleDebris(x,y,type,vx,vy) {
+    playSound('cover',x);
+    const wood = type === 'wood';
+    const count = wood ? 7 : 5;
+    const baseAngle = Math.atan2(vy,vx) + Math.PI;
+
+    for (let i=0;i<count;i++) {
+      const angle =
+        baseAngle + (Math.random()-0.5)*(wood ? 2.5 : 2.1);
+
+      const speed = 35 + Math.random()*(wood ? 105 : 80);
+
+      debris.push({
+        x,y,
+        vx:Math.cos(angle)*speed + (Math.random()-0.5)*35,
+        vy:Math.sin(angle)*speed + (Math.random()-0.5)*35,
+        size:wood ? 2+Math.random()*3.5 : 2.5+Math.random()*3.5,
+        rotation:Math.random()*Math.PI,
+        spin:(Math.random()-0.5)*9,
+        age:0,
+        duration:0.32+Math.random()*0.22,
+        type
+      });
+    }
+  }
+
+  function coverEntry(bullet, piece) {
+    let enter = 0, exit = 1;
+    for (const [start, end, min, max] of [
+      [bullet.prevX ?? bullet.x, bullet.x, piece.x, piece.x + piece.w],
+      [bullet.prevY ?? bullet.y, bullet.y, piece.y, piece.y + piece.h]
+    ]) {
+      const step = end - start;
+      if (!step) {
+        if (start < min || start > max) return null;
+        continue;
+      }
+      const a = (min - start) / step;
+      const b = (max - start) / step;
+      enter = Math.max(enter, Math.min(a,b));
+      exit = Math.min(exit, Math.max(a,b));
+      if (enter > exit) return null;
+    }
+    return enter;
+  }
+
+  function handleBulletObstacles(b) {
+    const hits = [];
+    for (const o of obstacles) {
+      if (b.hitObstacles.has(o) || (o.type === 'sandbag' && b.owner === o.owner)) continue;
+      let first = null;
+      for (const piece of o.pieces) {
+        const entry = coverEntry(b,piece);
+        if (entry !== null && (first === null || entry < first)) first = entry;
+      }
+      if (first !== null) hits.push({ o, at:first });
+    }
+    hits.sort((a,b) => a.at-b.at);
+    for (const {o,at} of hits) {
+      if (o.type === 'sandbag') {
+        obstacles.splice(obstacles.indexOf(o), 1);
+        spawnObstacleDebris(o.x+o.w/2, o.y+o.h/2, 'sandbag', b.vx, b.vy);
+        return true;
+      }
+      b.hitObstacles.add(o);
+      const startX = b.prevX ?? b.x, startY = b.prevY ?? b.y;
+      spawnObstacleDebris(startX+(b.x-startX)*at,startY+(b.y-startY)*at,o.type,b.vx,b.vy);
+      const material = coverMaterials[o.type];
+      if (Number.isFinite(material.maxHits)) {
+        o.hits++;
+        if (o.hits >= o.maxHits)
+          obstacles.splice(obstacles.indexOf(o),1);
+      }
+      if (material.passChance && Math.random() < material.passChance) continue;
+      return true;
+    }
+
+    return false;
+  }
+
+  function missileTankEntry(missile, tank) {
+    const x = missile.prevX - tank.x;
+    const y = missile.prevY - tank.y;
+    const dx = missile.x - missile.prevX;
+    const dy = missile.y - missile.prevY;
+    const outside = x*x + y*y - (tankSize*0.58)**2;
+    if (outside <= 0) return 0;
+    const distance = dx*dx + dy*dy;
+    if (distance === 0) return null;
+    const projection = x*dx + y*dy;
+    const discriminant = projection*projection - distance*outside;
+    if (projection >= 0 || discriminant < 0) return null;
+    const entry = (-projection - Math.sqrt(discriminant))/distance;
+    return entry >= 0 && entry <= 1 ? entry : null;
+  }
+
+  function missileImpact(missile, target) {
+    let hit = null;
+    for (const [start, end, limit] of [
+      [missile.prevX, missile.x, W], [missile.prevY, missile.y, H]
+    ]) {
+      if (end > 0 && end < limit || end === start) continue;
+      const at = clamp(((end <= 0 ? 0 : limit) - start) / (end - start), 0, 1);
+      if (!hit || at < hit.at) hit = { at };
+    }
+    for (const obstacle of obstacles) {
+      if (obstacle.type === 'sandbag' && obstacle.owner === missile.owner) continue;
+      for (const piece of obstacle.pieces) {
+        const at = coverEntry(missile,piece);
+        if (at !== null && (!hit || at < hit.at)) hit = { at, obstacle };
+      }
+    }
+    const tankEntry = target.alive ? missileTankEntry(missile,target) : null;
+    if (tankEntry !== null && (!hit || tankEntry < hit.at)) return { at: tankEntry };
+    return hit;
+  }
+
+  function updateMissiles(dt) {
+    for (let i = missiles.length - 1; i >= 0; i--) {
+      const missile = missiles[i];
+      missile.prevX = missile.x;
+      missile.prevY = missile.y;
+      missile.x += missile.vx*dt;
+      missile.y += missile.vy*dt;
+      missile.age += dt;
+      const target = tanks[missile.owner === 1 ? 1 : 0];
+      const hit = missileImpact(missile,target);
+      const reach = hit?.at ?? 1;
+      const x = missile.prevX + (missile.x-missile.prevX)*reach;
+      const y = missile.prevY + (missile.y-missile.prevY)*reach;
+      if (x !== missile.prevX || y !== missile.prevY) {
+        missileTrails.push({ startX: missile.prevX, startY: missile.prevY, x, y, age: 0 });
+      }
+      if (!hit) continue;
+      missiles.splice(i,1);
+      missileBlasts.push({ x, y, age: 0 });
+      playSound('blast',x);
+      if (hit.obstacle?.type === 'sandbag') obstacles.splice(obstacles.indexOf(hit.obstacle),1);
+      const falloff = 1 - Math.hypot(target.x-x,target.y-y)/missileRadius;
+      if (!target.alive || falloff <= 0) continue;
+      const multiplier = target.vulnerableTime > 0 ? 1.3 : 1;
+      const damage = Math.min(missileMaxDamage, Math.round(missileMaxDamage*falloff*multiplier));
+      target.hp = Math.max(0, target.hp-damage);
+      if (target.hp === 0) {
+        destroyTank(target,missile.owner);
+        return;
+      }
+    }
+  }
+
+  function destroyTank(target, attacker) {
+    playSound('destroy',target.x);
+    tankExplosion = {
+      x: target.x, y: target.y, age: 0,
+      fragments: Array.from({ length: 15 }, (_, index) => {
+        const angle = index*Math.PI*2/15 + Math.sin(index*13)*0.24;
+        const speed = 35 + (index*23 % 77);
+        return { angle, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, size: 2 + index%4 };
+      })
+    };
+    target.alive = false;
+    target.slowTime = 0;
+    target.repairTime = 0;
+    target.vulnerableTime = 0;
+    target.fractureSlowTime = 0;
+    target.ammoRegenTime = 0;
+    scores[attacker]++;
+    scoreEls[attacker].textContent = String(scores[attacker]);
+    winnerText = tr('玩家' + attacker + '获胜！', 'Player ' + attacker + ' wins!');
+    gameOver = true;
+    statusEl.textContent = winnerText + tr(' 按“重新开始”继续', ' Press Restart to play again');
+    bullets.length = 0;
+    missiles.length = 0;
+  }
+
+  function spawnTankHitEffect(x,y) {
+    playSound('armor',x);
+    const sparks = [];
+    const count = 9;
+
+    for (let i=0;i<count;i++) {
+      const a =
+        Math.PI*2*i/count + (Math.random()-0.5)*0.35;
+
+      const speed = 55+Math.random()*95;
+
+      sparks.push({
+        vx:Math.cos(a)*speed,
+        vy:Math.sin(a)*speed,
+        size:1.5+Math.random()*2.2
+      });
+    }
+
+    hitEffects.push({
+      x,y,age:0,duration:0.58,sparks
+    });
+  }
+
+  function updateRearSmoke(dt) {
+    for (let i = rearSmoke.length - 1; i >= 0; i--) {
+      rearSmoke[i].age += dt;
+      if (rearSmoke[i].age >= smokeLifetime) rearSmoke.splice(i, 1);
+    }
+    if (gameOver) return;
+    for (const tank of tanks) {
+      if (!tank.alive || tank.slowTime <= 0) {
+        tank.smokeDelay = 0;
+        continue;
+      }
+      tank.smokeDelay -= dt;
+      if (tank.smokeDelay > 0) continue;
+      tank.smokeDelay = Math.max(0, tank.smokeDelay + smokeInterval);
+      const dx = Math.cos(tank.angle);
+      const dy = Math.sin(tank.angle);
+      const drift = Math.sin(lastTime / 137 + tank.id);
+      rearSmoke.push({
+        x: tank.x - dx*18 - dy*drift*3,
+        y: tank.y - dy*18 + dx*drift*3,
+        vx: -dx*14 + drift*12,
+        vy: -dy*10 - 27,
+        phase: lastTime/190 + tank.id,
+        age: 0
+      });
+    }
+  }
+
+  function update(dt) {
+    updateRearSmoke(dt);
+    if (tankExplosion) tankExplosion.age = Math.min(explosionLifetime, tankExplosion.age + dt);
+    for (let i = missileTrails.length - 1; i >= 0; i--) {
+      missileTrails[i].age += dt;
+      if (missileTrails[i].age >= missileTrailDuration) missileTrails.splice(i,1);
+    }
+    for (let i = missileBlasts.length - 1; i >= 0; i--) {
+      missileBlasts[i].age += dt;
+      if (missileBlasts[i].age >= missileBlastDuration) missileBlasts.splice(i,1);
+    }
+    for (let i = trackMarks.length - 1; i >= 0; i--) {
+      trackMarks[i].age += dt;
+      if (trackMarks[i].age >= trackLifetime) trackMarks.splice(i, 1);
+    }
+
+    for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+      muzzleFlashes[i].age += dt;
+      if (muzzleFlashes[i].age >= muzzleSmokeDuration) muzzleFlashes.splice(i, 1);
+    }
+
+    for (let i=hitEffects.length-1;i>=0;i--) {
+      const fx=hitEffects[i];
+      fx.age+=dt;
+      if (fx.age>=fx.duration) hitEffects.splice(i,1);
+    }
+
+    for (let i=debris.length-1;i>=0;i--) {
+      const bit=debris[i];
+      bit.age+=dt;
+      bit.x+=bit.vx*dt;
+      bit.y+=bit.vy*dt;
+      bit.vx*=Math.pow(0.12,dt);
+      bit.vy*=Math.pow(0.12,dt);
+      bit.rotation+=bit.spin*dt;
+
+      if (bit.age>=bit.duration)
+        debris.splice(i,1);
+    }
+
+    if (gameOver) return;
+
+    const p1=tanks[0], p2=tanks[1];
+
+    updateAim(p1,dt);
+    updateAim(p2,dt);
+
+    for (const tank of tanks) {
+      const [forward, reverse, left, right] = bindings[tank.id-1];
+      moveTank(tank, keys.has(forward), keys.has(reverse), keys.has(left), keys.has(right), dt);
+    }
+
+    if (p1.fireCooldown>0) p1.fireCooldown-=dt;
+    if (p2.fireCooldown>0) p2.fireCooldown-=dt;
+
+    if (keys.has(bindings[0][4])) fire(p1);
+    if (keys.has(bindings[1][4])) fire(p2);
+
+    updateAbilities(dt);
+    supplyTimer -= dt;
+    if (supplyTimer <= 1e-9) {
+      spawnSupplies();
+      supplyTimer += supplyInterval;
+    }
+    updateRepairs(dt);
+
+    if (ammoPack) {
+      for (const tank of tanks) {
+        if (
+          tank.alive &&
+          Math.hypot(tank.x-ammoPack.x,tank.y-ammoPack.y) <
+          tankSize*0.65+ammoPack.radius
+        ) {
+          tank.ammo=maxAmmo;
+          tank.abilityCooldown *= 0.3;
+          playSound('ammo',tank.x);
+          ammoPack=null;
+          updateAmmoDisplay();
+          break;
+        }
+      }
+    }
+
+    updateMissiles(dt);
+    if (gameOver) return;
+
+    for (let i=bullets.length-1;i>=0;i--) {
+      const b=bullets[i];
+
+      b.prevX=b.x;
+      b.prevY=b.y;
+      b.x+=b.vx*dt;
+      b.y+=b.vy*dt;
+      b.life-=dt;
+
+      if (
+        b.life<=0 || b.x<0 || b.x>W ||
+        b.y<0 || b.y>H || handleBulletObstacles(b)
+      ) {
+        bullets.splice(i,1);
+        continue;
+      }
+
+      const target=tanks[b.owner===1?1:0];
+
+      if (
+        target.alive &&
+        Math.hypot(b.x-target.x,b.y-target.y)<tankSize*0.58
+      ) {
+        const impact = applyArmorHit(target, b);
+        spawnTankHitEffect(impact.x, impact.y);
+        bullets.splice(i,1);
+
+        if (target.hp<=0) {
+          destroyTank(target,b.owner);
+          break;
+        }
+      }
+    }
+  }
+
+
+  function shape(points, fill, edge, surface = ctx) {
+    surface.beginPath();
+    surface.moveTo(...points[0]);
+    for (const point of points.slice(1)) surface.lineTo(...point);
+    surface.closePath();
+    surface.fillStyle = fill;
+    surface.fill();
+    if (edge) {
+      surface.strokeStyle = edge;
+      surface.stroke();
+    }
+  }
+
+  function disk(x, y, radius, fill, surface = ctx) {
+    surface.beginPath();
+    surface.arc(x, y, radius, 0, Math.PI * 2);
+    surface.fillStyle = fill;
+    surface.fill();
+  }
+
+  function drawCoverPiece({ x, y, w, h }, type, surface = ctx) {
+    const ctx = surface;
+    const material = coverMaterials[type];
+    const length = Math.max(w, h);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#0b13178c';
+    ctx.fillRect(3, 4, w, h);
+    ctx.translate(w / 2, h / 2);
+    if (h > w) ctx.rotate(Math.PI / 2);
+    const a = length / 2;
+    const b = Math.min(w, h) / 2;
+    ctx.lineWidth = 1.5;
+    shape([[-a+4,-b], [a-4,-b], [a,-b+4], [a,b-4], [a-4,b],
+      [-a+4,b], [-a,b-4], [-a,-b+4]], material.base, '#121d25', surface);
+    ctx.fillStyle = material.face;
+    ctx.fillRect(-a+4, -b+4, length-8, 2*b-8);
+
+    const { trim, detail } = material;
+    if (type === 'wood') {
+      ctx.fillStyle = detail;
+      for (let y = -b + 9; y < b - 4; y += 6) ctx.fillRect(-a + 4, y, length - 8, 1);
+      shape([[-a+7,-b+4], [-a+13,-b+4], [a-7,b-4], [a-13,b-4]], trim, undefined, surface);
+      shape([[a-13,-b+4], [a-7,-b+4], [-a+13,b-4], [-a+7,b-4]], trim, undefined, surface);
+    } else if (type === 'brick') {
+      ctx.fillStyle = detail;
+      for (let row = 0, y = -b+9; y < b-4; row++, y += 6) {
+        ctx.fillRect(-a+4,y,length-8,1);
+        for (let x = -a+11+(row%2)*6; x < a-4; x += 12) ctx.fillRect(x,y-5,1,6);
+      }
+    } else if (type === 'steel') {
+      ctx.fillStyle = detail;
+      ctx.fillRect(-a+7,-1,length-14,2);
+      for (const x of [-a+9,a-9]) {
+        for (const y of [-b+6,b-6]) disk(x,y,1.6,trim,surface);
+      }
+    } else {
+      for (let x = -a + 8; x <= a - 17; x += 16) {
+        shape([[x,-b+8], [x+9,-b+8], [x+6,b-8], [x-3,b-8]], detail, undefined, surface);
+      }
+    }
+    for (const x of [-a+5, a-8]) {
+      ctx.fillStyle = trim;
+      ctx.fillRect(x, -b+3, 3, 2*b-6);
+    }
+    ctx.restore();
+  }
+
+  function drawObstacle(o, surface = ctx) {
+    const ctx = surface;
+    if (o.type === 'sandbag') {
+      ctx.save();
+      ctx.translate(o.x+o.w/2, o.y+o.h/2);
+      if (o.h > o.w) ctx.rotate(Math.PI/2);
+      for (const x of [-15, 0, 15]) {
+        ctx.fillStyle = '#bda36b';
+        ctx.strokeStyle = '#55472e';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(x-7.5, -9, 15, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ebd094';
+        ctx.beginPath();
+        ctx.moveTo(x-4, -5);
+        ctx.lineTo(x+4, -5);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+    o.pieces.forEach(piece => drawCoverPiece(piece, o.type, surface));
+    if (Number.isFinite(coverMaterials[o.type].maxHits)) {
+      const { x, y, w, h } = o.pieces.reduce((largest,piece) =>
+        piece.w*piece.h > largest.w*largest.h ? piece : largest);
+      ctx.save();
+      ctx.translate(x + w/2, y + h/2);
+      ctx.fillStyle = '#2b2424';
+      ctx.fillRect(-13, -7, 26, 14);
+      ctx.fillStyle = '#fff0ce';
+      ctx.font = 'bold 9px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((o.maxHits - o.hits) + '/' + o.maxHits, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // 两道激光从±10°开始，随开镜进度逐渐向中心线靠拢。
+  function drawAimLaser(t) {
+    if (!t.alive || t.aimProgress<=0) return;
+
+    const start = tankSize*0.72;
+    const length = tankSize*10;
+    const progress = t.aimProgress;
+
+    // 完全开镜时，两道激光重合。
+    const spreadAngle = (10 * Math.PI / 180) * (1-progress);
+
+    const color = t.id===1
+      ? '59, 190, 255'
+      : '255, 105, 105';
+
+    const fade = 0.25 + 0.75*progress;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = t.color;
+    ctx.shadowBlur = 6;
+
+    for (const offset of [-spreadAngle, spreadAngle]) {
+      const angle = t.angle + offset;
+
+      const x1 = t.x + Math.cos(angle)*start;
+      const y1 = t.y + Math.sin(angle)*start;
+      const x2 = t.x + Math.cos(angle)*(start+length);
+      const y2 = t.y + Math.sin(angle)*(start+length);
+
+      const gradient = ctx.createLinearGradient(x1,y1,x2,y2);
+
+      gradient.addColorStop(0,`rgba(${color}, ${0.95*fade})`);
+      gradient.addColorStop(0.25,`rgba(${color}, ${0.62*fade})`);
+      gradient.addColorStop(0.65,`rgba(${color}, ${0.22*fade})`);
+      gradient.addColorStop(1,`rgba(${color}, 0)`);
+
+      ctx.strokeStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(x1,y1);
+      ctx.lineTo(x2,y2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+
+  function drawTankHull(t, surface) {
+    const light = t.id === 1 ? '#9eeaff' : '#ffc4ae';
+    const shade = t.id === 1 ? '#234a77' : '#873b41';
+    const wide = t.type === 1 ? 1 : 0;
+    const narrow = t.type === 2 ? 1 : 0;
+    const track = 12 + wide*1.5 - narrow*2;
+    surface.lineJoin = 'round';
+    surface.lineWidth = 1.25;
+    for (const y of [-track, track]) {
+      surface.fillStyle = '#111a24';
+      surface.fillRect(-16, y-3, 32, 6);
+      surface.fillStyle = '#607887';
+      for (let x = -13; x <= 11; x += 4) surface.fillRect(x, y-2, 2, 4);
+    }
+    shape([[-15,-8], [-10,-track], [10,-track], [16+wide,-7+narrow],
+      [16+wide,7-narrow], [10,track], [-10,track], [-15,8]], shade, '#111a24', surface);
+    const tip = t.type === 4 ? 29 : t.type === 2 ? 25 : t.type === 1 ? 21 : 23;
+    shape([[-11,-7], [9,-8+narrow], [14,-4+narrow], [14,4-narrow],
+      [9,8-narrow], [-11,7]], t.color, undefined, surface);
+    if (t.type === 1) {
+      for (const y of [-8, 8]) {
+        shape([[-11,y-2], [11,y-2], [13,y], [11,y+2], [-11,y+2]], light, '#111a24', surface);
+      }
+    } else if (t.type === 0) {
+      shape([[-12,-5], [-7,-5], [-7,5], [-12,5]], light, undefined, surface);
+    }
+    const gauge = t.type === 1 ? 4.4 : t.type === 2 ? 2.2 : 3.5;
+    shape([[2,-gauge], [tip-4,-gauge+1], [tip,-gauge], [tip,gauge], [tip-4,gauge-1],
+      [2,gauge]], light, '#111a24', surface);
+    shape([[-8,-4], [-3,-8], [5,-6], [8,0], [5,6], [-3,8], [-8,4]], shade, '#111a24', surface);
+    disk(-2, 0, t.type === 1 ? 5 : 3.5, light, surface);
+    if (t.type === 2) shape([[2,-5], [7,0], [2,5], [3,0]], light, undefined, surface);
+    if (t.type === 3) {
+      surface.fillStyle = '#b8f9dd';
+      surface.fillRect(-9, -1.5, 8, 3);
+      surface.fillRect(-6.5, -4, 3, 8);
+    }
+    if (t.type === 4) disk(15, 0, 2.7, '#ffe299', surface);
+    if (t.type === 5) {
+      shape([[-10,-7], [-4,-4], [-10,-1], [-13,-4]], '#d8b5ff', undefined, surface);
+      shape([[-10,1], [-4,4], [-10,7], [-13,4]], '#d8b5ff', undefined, surface);
+    }
+    if (t.type === 6) {
+      surface.fillStyle = '#e5c472';
+      surface.fillRect(-13,-5,8,10);
+      surface.fillStyle = '#5d4926';
+      surface.fillRect(-10,-4,2,8);
+    }
+    if (t.type === 7) {
+      for (const y of [-7, 7]) {
+        shape([[-9,y-2.4], [13,y-2.4], [16,y], [13,y+2.4], [-9,y+2.4]],
+          '#eeb38a', '#2b2022', surface);
+      }
+    }
+  }
+
+  function drawTank(t) {
+    const light = t.id === 1 ? '#9eeaff' : '#ffc4ae';
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.25;
+    if (t.type === 2 && t.abilityTime > 0) {
+      shape([[-14,-5], [-23,-4], [-31-Math.sin(lastTime/64)*4,0], [-23,4], [-14,5]], '#b0faffb0');
+    }
+    drawTankHull(t, ctx);
+    if (t.type === 4 && t.abilityTime > 0) disk(28, 0, 2.2, '#ffdc72');
+    if (t.slowTime > 0 && !gameOver) drawRearFlame(t.id);
+    if (t.repairTime > 0) {
+      const rise = (lastTime % 510) / 510;
+      ctx.globalAlpha = 0.85*(1-rise);
+      ctx.fillStyle = tankEffectColors.repair;
+      for (const y of [-1, 1]) {
+        const x = 5-rise*12;
+        const offset = y*(12+rise*9);
+        ctx.fillRect(x-3, offset-1, 6, 2);
+        ctx.fillRect(x-1, offset-3, 2, 6);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (t.vulnerableTime > 0) {
+      drawVulnerabilityCracks(t.id);
+    }
+    if (t.slowTime > 0 || t.fractureSlowTime > 0) {
+      ctx.fillStyle = tankEffectColors.fractureSlow;
+      for (const y of [-13, 13]) ctx.fillRect(-17, y-1, 8+Math.sin(lastTime/110)*2, 2.5);
+    }
+    ctx.restore();
+
+    const top = Math.max(4, t.y - 27);
+    ctx.save();
+    ctx.fillStyle = '#101b25';
+    ctx.fillRect(t.x-23, top, 46, 14);
+    ctx.fillStyle = light;
+    ctx.font = 'bold 9px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('P'+t.id+'  '+Math.ceil(t.hp), t.x, top+8);
+    ctx.fillStyle = '#52616b';
+    ctx.fillRect(t.x-19, top+10, 38, 2);
+    ctx.fillStyle = t.repairTime > 0 ? '#8ef0cd' : light;
+    ctx.fillRect(t.x-19, top+10, 38*t.hp/tankMaxHP, 2);
+    ctx.restore();
+  }
+
+  function drawVulnerabilityCracks(id) {
+    const flicker = 0.72 + 0.28*Math.sin(lastTime/63 + id);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-13,-8);
+    ctx.lineTo(-8,-3);
+    ctx.lineTo(-10,2);
+    ctx.lineTo(-3,4);
+    ctx.lineTo(0,10);
+    ctx.moveTo(-8,-3);
+    ctx.lineTo(-1,-5);
+    ctx.lineTo(4,-9);
+    ctx.moveTo(1,2);
+    ctx.lineTo(6,-2);
+    ctx.lineTo(12,1);
+    ctx.lineTo(15,7);
+    ctx.moveTo(12,1);
+    ctx.lineTo(15,-5);
+    ctx.shadowColor = '#c34bff';
+    ctx.shadowBlur = 9;
+    ctx.strokeStyle = '#a750ed';
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = flicker;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = tankEffectColors.vulnerable;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawArena(surface = ctx) {
+    if (!grassLayer) {
+      grassLayer = document.createElement('canvas');
+      grassLayer.width = W;
+      grassLayer.height = H;
+      paintGrass(grassLayer.getContext('2d'));
+    }
+    surface.drawImage(grassLayer, 0, 0);
+  }
+
+  function paintGrass(ctx) {
+    ctx.save();
+    ctx.fillStyle = '#304c39';
+    ctx.fillRect(0, 0, W, H);
+    for (const [x, y, scale] of [[95, 87, 1], [740, 128, 1.3], [365, 362, 1.7], [735, 480, 1]]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 110, 54, 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = '#3a5740';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(4, -4, 78, 38, 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = '#466449';
+      ctx.fill();
+      ctx.restore();
+    }
+    for (let index = 0; index < 3400; index++) {
+      const x = (index*191 + (index%31)*21) % W;
+      const y = (index*157 + (index%11)*31) % H;
+      ctx.fillStyle = index % 3 === 0 ? '#afc07f17' : '#14291f35';
+      ctx.fillRect(x, y, 1 + index % 3, 1);
+    }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#6e8b5a77';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let row = 0; row < 17; row++) {
+      for (let col = 0; col < 25; col++) {
+        const x = col * 37 + 8 + (row * 17 + col * 13) % 22;
+        const y = row * 33 + 8 + (row * 11 + col * 19) % 20;
+        const size = 2 + (row + col * 7) % 4;
+        ctx.moveTo(x - size, y - size);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + 2, y - size - 2);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + size, y - 2);
+      }
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#a3b57448';
+    ctx.beginPath();
+    for (let index = 0; index < 950; index++) {
+      const x = (index*193 + (index%29)*17) % W;
+      const y = (index*181 + (index%17)*29) % H;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (index%5) - 2, y - 2 - (index%4));
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#9eb68765';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(11.5, 11.5, W-23, H-23);
+    ctx.setLineDash([3, 6]);
+    for (const x of [78, W-78]) {
+      ctx.beginPath();
+      ctx.arc(x, H/2, 32, 0, Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawAmmoPack(pack) {
+    const wave = Math.sin(lastTime / 270);
+    ctx.save();
+    ctx.translate(pack.x, pack.y);
+    ctx.globalAlpha = 0.28 + wave * 0.09;
+    disk(0, 0, 24 + wave * 2, '#ffe58b');
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#ffdf8199';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21 + wave, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.translate(0, wave * 2);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2;
+    shape([[-12,-10], [12,-10], [16,-6], [16,8], [12,12],
+      [-12,12], [-16,8], [-16,-6]], '#3b3025', '#182724');
+    shape([[-12,-10], [12,-10], [16,-6], [12,-3], [-12,-3], [-16,-6]], '#ffe29a');
+    ctx.fillStyle = '#d39d46';
+    ctx.fillRect(-13, -2, 26, 10);
+    for (const x of [-7, 0, 7]) {
+      shape([[x-2,7], [x-2,2], [x,-1], [x+2,2], [x+2,7]], '#442f25');
+    }
+    ctx.restore();
+  }
+
+  function drawMuzzleFlash(flash) {
+    if (flash.age >= flashDuration) return;
+    const progress = flash.age / flashDuration;
+    ctx.save();
+    ctx.translate(flash.x, flash.y);
+    ctx.rotate(flash.angle);
+    const glowRadius = 10 + progress*16;
+    const glow = ctx.createRadialGradient(6, 0, 0, 6, 0, glowRadius);
+    glow.addColorStop(0, '#fff2bdba');
+    glow.addColorStop(0.38, '#ffab6266');
+    glow.addColorStop(1, '#ff9b3e00');
+    ctx.globalAlpha = (1 - progress)**2;
+    disk(6, 0, glowRadius, glow);
+    ctx.strokeStyle = '#ffe8ae9c';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(5 + progress*14, 0, 2 + progress*8, 6 + progress*11, 0, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.globalAlpha = 1 - progress;
+    const length = 15 + progress * 15;
+    shape([[-3,0], [3,-4], [6,-8], [8,-3], [length,0],
+      [8,3], [6,8], [3,4]], '#ffae45');
+    shape([[-2,0], [5,-3], [length*0.67,0], [5,3]], '#fff2bd');
+    for (const side of [-1, 1]) {
+      const x = 13 + progress * 19;
+      const y = side * (5 + progress * 9);
+      shape([[x,y], [x+5,y+side], [x+2,y+side*3]], '#ffd577');
+    }
+    ctx.restore();
+  }
+
+  function drawMuzzleSmoke(shot) {
+    const dx = Math.cos(shot.angle);
+    const dy = Math.sin(shot.angle);
+    for (let i = 0; i < 3; i++) {
+      const progress = (shot.age - i*0.048) / (muzzleSmokeDuration - i*0.048);
+      if (progress < 0) continue;
+      const forward = (5 + 14*(1 - (1-progress)**2)) * (1 - i*0.19);
+      const spread = (i-1) * progress*16;
+      const opacity = 0.52 * Math.min(1, progress*12) * (1-progress)**1.5;
+      drawSmokePuff(shot.x + dx*forward - dy*spread,
+        shot.y + dy*forward + dx*spread - progress*7,
+        3 + progress*13 + i*1.6, opacity, true);
+    }
+  }
+
+  function drawRepairPack(pack) {
+    const wave = Math.sin(lastTime / 275);
+    ctx.save();
+    ctx.translate(pack.x, pack.y);
+    ctx.globalAlpha = 0.26 + wave * 0.08;
+    disk(0, 0, 24 + wave * 2, '#8ef0cd');
+    ctx.globalAlpha = 1;
+    ctx.translate(0, wave*2);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    shape([[-13,-7], [-9,-11], [9,-11], [13,-7], [13,8],
+      [9,12], [-9,12], [-13,8]], '#388f7a', '#152d2b');
+    ctx.fillStyle = '#d8fff0';
+    ctx.fillRect(-7, -2, 14, 4);
+    ctx.fillRect(-2, -7, 4, 14);
+    ctx.restore();
+  }
+
+  function drawTrackMark(mark) {
+    ctx.save();
+    ctx.translate(mark.x, mark.y);
+    ctx.rotate(mark.angle);
+    ctx.globalAlpha = 0.3 * (1 - mark.age / trackLifetime);
+    ctx.fillStyle = '#172c22';
+    ctx.fillRect(-2, -14, 4, 4);
+    ctx.fillRect(-2, 10, 4, 4);
+
+    if (mark.slowed && mark.age < slowTrailLifetime) {
+      const fade = 1 - mark.age/slowTrailLifetime;
+      const length = 9 + (1-fade)*9;
+      const x = mark.direction > 0 ? -length : 0;
+      ctx.shadowColor = '#48a8ff';
+      ctx.shadowBlur = 5;
+      ctx.globalAlpha = 0.64*fade;
+      ctx.fillStyle = '#58b4ff';
+      for (const y of [-13, 11]) ctx.fillRect(x, y, length, 3);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#bdeaff';
+      for (const y of [-12, 12]) ctx.fillRect(x+2, y, length-4, 1);
+    }
+
+    if (mark.age < dustLifetime) {
+      const progress = mark.age / dustLifetime;
+      ctx.globalAlpha = 0.2 * (1 - progress);
+      const x = -mark.direction * (9 + progress * 10);
+      const y = 11 + progress * 4;
+      const radius = 1.8 + progress * 3.4;
+      disk(x, -y, radius, '#b1a37b');
+      disk(x, y, radius, '#b1a37b');
+    }
+    ctx.restore();
+  }
+
+  function drawRearFlame(id) {
+    const phase = lastTime / 85 + id;
+    const glow = ctx.createRadialGradient(-15, 0, 2, -15, 0, 20);
+    glow.addColorStop(0, '#ffb34399');
+    glow.addColorStop(0.55, '#ec652f4d');
+    glow.addColorStop(1, '#ec652f00');
+    disk(-15, 0, 20, glow);
+    for (const offset of [-5, 0, 5]) {
+      const tip = -24 - Math.sin(phase + offset)*4 - Math.sin(phase*2.1 - offset)*3;
+      const bend = offset + Math.cos(phase*1.3 + offset)*5;
+      const flame = ctx.createLinearGradient(-10, offset, tip, bend);
+      flame.addColorStop(0, '#fff4c2');
+      flame.addColorStop(0.36, '#ffbd4c');
+      flame.addColorStop(0.67, '#ff8c43');
+      flame.addColorStop(1, '#de4e3420');
+      ctx.beginPath();
+      ctx.moveTo(-11, offset-3);
+      ctx.bezierCurveTo(-17, offset-6, tip+5, bend+1, tip, bend);
+      ctx.bezierCurveTo(tip+5, bend+5, -18, offset+6, -11, offset+3);
+      ctx.closePath();
+      ctx.fillStyle = flame;
+      ctx.fill();
+    }
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const life = ((lastTime + i*97 + id*45) % 285) / 285;
+      ctx.globalAlpha = 1 - life;
+      disk(-20-life*15, (i-1)*(4+life*8), 1.35-life*0.7, '#ffd984');
+    }
+    ctx.restore();
+  }
+
+  function drawSmokePuff(x, y, radius, opacity, pale = false) {
+    const gray = ctx.createRadialGradient(x-radius*0.2, y-radius*0.25, radius*0.1, x, y, radius);
+    gray.addColorStop(0, (pale ? 'rgba(206, 204, 190, ' : 'rgba(126, 124, 113, ') + opacity + ')');
+    gray.addColorStop(0.58, (pale ? 'rgba(136, 138, 128, ' : 'rgba(59, 58, 56, ') + opacity*0.82 + ')');
+    gray.addColorStop(1, 'rgba(51, 52, 49, 0)');
+    disk(x, y, radius, gray);
+  }
+
+  function drawRearSmoke(puff) {
+    const p = puff.age / smokeLifetime;
+    drawSmokePuff(puff.x + puff.vx*puff.age + Math.sin(puff.phase+p*4)*p*8,
+      puff.y + puff.vy*puff.age, 4 + p*14, 0.50*(1-p));
+  }
+
+  function drawTankImpact(fx) {
+    const flash = Math.max(0, 1 - fx.age / 0.14);
+    const sparkFade = Math.max(0, 1 - fx.age / 0.31);
+    const smokeFade = 1 - fx.age / fx.duration;
+    for (const sp of fx.sparks.slice(0, 4)) {
+      drawSmokePuff(fx.x + sp.vx*fx.age*0.22, fx.y + (sp.vy*0.22-17)*fx.age,
+        3 + fx.age*21, 0.42*smokeFade);
+    }
+    if (flash > 0) {
+      const radius = 8 + (1-flash)*13;
+      const light = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, radius);
+      light.addColorStop(0, 'rgba(255, 247, 203, ' + flash + ')');
+      light.addColorStop(0.38, 'rgba(255, 171, 68, ' + flash*0.78 + ')');
+      light.addColorStop(1, '#ff742600');
+      disk(fx.x, fx.y, radius, light);
+    }
+    if (sparkFade <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = sparkFade;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#ffc06e';
+    for (const sp of fx.sparks) {
+      const distance = fx.age*(1 - fx.age*0.9);
+      const tail = Math.max(0, distance - 0.035 - sp.size*0.007);
+      ctx.lineWidth = 0.7 + sp.size*0.33;
+      ctx.beginPath();
+      ctx.moveTo(fx.x + sp.vx*tail, fx.y + sp.vy*tail);
+      ctx.lineTo(fx.x + sp.vx*distance, fx.y + sp.vy*distance);
+      ctx.stroke();
+      disk(fx.x + sp.vx*distance, fx.y + sp.vy*distance, ctx.lineWidth*0.48, '#fff1bf');
+    }
+    ctx.restore();
+  }
+
+  function drawTankExplosion(blast) {
+    const { x, y, age, fragments } = blast;
+    ctx.save();
+    disk(x, y, 24, '#1b262175');
+    if (age < explosionLifetime) {
+      const progress = age/explosionLifetime;
+      for (const part of fragments.slice(0, 7)) {
+        drawSmokePuff(x + part.vx*age*0.43, y + (part.vy*0.43-17)*age,
+          7+progress*26, 0.68*(1-progress));
+      }
+      const flash = Math.max(0, 1-age/0.28);
+      if (flash > 0) {
+        const radius = 17 + (1-flash)*34;
+        const fireball = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        fireball.addColorStop(0, '#fffbd7');
+        fireball.addColorStop(0.22, '#ffd67c');
+        fireball.addColorStop(0.63, '#f58b3e9c');
+        fireball.addColorStop(1, '#db552900');
+        ctx.globalAlpha = flash;
+        disk(x, y, radius, fireball);
+      }
+      ctx.globalAlpha = Math.max(0, 1-age/0.48);
+      ctx.strokeStyle = '#ffd99a';
+      ctx.lineWidth = 2 - progress;
+      ctx.beginPath();
+      ctx.arc(x, y, 12 + age*98, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.globalAlpha = 1-progress;
+      for (const part of fragments) {
+        const travel = age*(1-progress*0.44);
+        ctx.save();
+        ctx.translate(x+part.vx*travel, y+part.vy*travel);
+        ctx.rotate(part.angle + age*3);
+        ctx.fillStyle = part.size < 4 ? '#ffb95f' : '#332821';
+        ctx.fillRect(-part.size, -1, part.size*1.8, part.size*0.52);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMissile(missile) {
+    const dx = Math.cos(missile.angle);
+    const dy = Math.sin(missile.angle);
+    for (let i = 1; i <= 3; i++) {
+      const distance = 9 + Math.min(i*6,missile.age*missileSpeed);
+      drawSmokePuff(missile.x-dx*distance,missile.y-dy*distance,2+i*1.6,0.4/i,true);
+    }
+    ctx.save();
+    ctx.translate(missile.x,missile.y);
+    ctx.rotate(missile.angle);
+    shape([[-8,0],[-15,-3],[-12,0],[-15,3]], '#ff9d4e');
+    shape([[-7,-3],[3,-3],[8,0],[3,3],[-7,3]], '#fff3d4', '#53342d');
+    ctx.restore();
+  }
+
+  function drawMissileTrail(trail) {
+    const progress = trail.age/missileTrailDuration;
+    const fade = 1-progress;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(trail.startX,trail.startY);
+    ctx.lineTo(trail.x,trail.y);
+    ctx.lineWidth = 4 + progress*9;
+    ctx.strokeStyle = '#c3c4ba';
+    ctx.globalAlpha = 0.35*fade;
+    ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#ffcc83';
+    ctx.globalAlpha = 0.84*fade**3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMissileBlast(blast) {
+    const { x, y, age } = blast;
+    const progress = age/missileBlastDuration;
+    const ring = missileRadius*Math.min(1,0.16 + progress*1.65);
+    ctx.save();
+    ctx.globalAlpha = 1-progress;
+    const flash = ctx.createRadialGradient(x,y,1,x,y,ring);
+    flash.addColorStop(0,'#fff1ba');
+    flash.addColorStop(0.36,'#ffb76d9b');
+    flash.addColorStop(1,'#f06a3000');
+    disk(x,y,ring,flash);
+    ctx.strokeStyle = '#ffc27a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(x,y,ring,0,Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+    for (let i = 0; i < 5; i++) {
+      const angle = i*Math.PI*2/5;
+      drawSmokePuff(x+Math.cos(angle)*progress*32,y+Math.sin(angle)*progress*32,
+        6+progress*18,0.44*(1-progress));
+    }
+  }
+
+  function smokeWallFade(time) {
+    const remaining = clamp(time/1.05,0,1);
+    return remaining*remaining*(3-2*remaining);
+  }
+
+  function drawSmokeBillow(x,y,rx,ry,angle,opacity,light = false) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(angle);
+    ctx.scale(rx,ry);
+    ctx.globalAlpha = opacity;
+    const haze = ctx.createRadialGradient(-0.18,-0.14,0.06,0,0,1);
+    haze.addColorStop(0,light ? '#dbe5dde8' : '#bdcdc5f0');
+    haze.addColorStop(0.53,light ? '#baccc3b8' : '#a3b7afe6');
+    haze.addColorStop(0.82,light ? '#98aaa45e' : '#8faaa37c');
+    haze.addColorStop(1,'#899f9700');
+    disk(0,0,1,haze);
+    ctx.restore();
+  }
+
+  function drawSmokeScreen(wall) {
+    const {x,y,depth,width,spread:growth} = smokeWallFootprint(wall);
+    const {time,angle} = wall;
+    const age = tankTypes[0].duration-time;
+    const fade = smokeWallFade(time);
+    const lateral = width/wall.width, forward = depth/wall.depth;
+    const spread = 1+(1-fade)*0.14;
+    const phase = age*1.65;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(angle);
+    for (let i = 0; i < 8; i++) {
+      const roll = phase+i*1.37;
+      const along = (i/7*2-1)*(width/2-46*lateral)+Math.cos(roll*0.7)*9*lateral*spread;
+      const across = Math.sin(roll)*11*forward*spread;
+      drawSmokeBillow(across,along,(depth*0.5+Math.sin(roll+1)*8*forward)*spread,
+        (55+Math.cos(roll)*10)*lateral*spread,Math.sin(roll*0.54)*0.23,(0.59+0.23*growth)*fade);
+    }
+    for (let i = 0; i < 13; i++) {
+      const drift = (i/13+age*0.105)%1;
+      const roll = age*2.6+i*2.38;
+      const along = (drift-0.5)*width*spread;
+      const across = Math.sin(roll)*depth*0.32*spread;
+      const opacity = Math.sin(drift*Math.PI)*fade*(0.25+i%3*0.035);
+      drawSmokeBillow(across,along,(25+i%4*6)*forward*spread,
+        (29+i%3*8)*lateral*spread,Math.cos(roll)*0.5,opacity,true);
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    drawArena();
+    trackMarks.forEach(drawTrackMark);
+    obstacles.forEach(cover => drawObstacle(cover));
+    if (ammoPack) drawAmmoPack(ammoPack);
+    if (repairPack) drawRepairPack(repairPack);
+
+    smokeScreens.forEach(drawSmokeScreen);
+    const visibleTanks = tanks.filter(tank => tank.alive && !insideSmoke(tank));
+    visibleTanks.forEach(drawAimLaser);
+    rearSmoke.forEach(drawRearSmoke);
+    visibleTanks.forEach(drawTank);
+    muzzleFlashes.forEach(drawMuzzleSmoke);
+    muzzleFlashes.forEach(drawMuzzleFlash);
+    missileTrails.forEach(drawMissileTrail);
+    missiles.forEach(drawMissile);
+    missileBlasts.forEach(drawMissileBlast);
+
+    debris.forEach(bit => {
+      const fade=1-bit.age/bit.duration;
+
+      ctx.save();
+      ctx.translate(bit.x,bit.y);
+      ctx.rotate(bit.rotation);
+      ctx.globalAlpha=fade;
+
+      if (bit.type==='wood') {
+        ctx.fillStyle='#d7a064';
+        ctx.strokeStyle='#70421f';
+      } else if (bit.type==='brick' || bit.type==='steel') {
+        ctx.fillStyle=coverMaterials[bit.type].trim;
+        ctx.strokeStyle=coverMaterials[bit.type].base;
+      } else {
+        ctx.fillStyle='#b8c2bd';
+        ctx.strokeStyle='#59645f';
+      }
+
+      ctx.lineWidth=0.8;
+      ctx.beginPath();
+      ctx.moveTo(-bit.size,-bit.size*0.45);
+      ctx.lineTo(bit.size*0.8,-bit.size*0.7);
+      ctx.lineTo(bit.size,bit.size*0.55);
+      ctx.lineTo(-bit.size*0.55,bit.size);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    hitEffects.forEach(drawTankImpact);
+    if (tankExplosion) drawTankExplosion(tankExplosion);
+
+    bullets.forEach(b => {
+      const core=b.owner===1?'#dff4ff':'#ffe5e5';
+      const glow=b.owner===1?'#45b8ff':'#ff6868';
+
+      ctx.save();
+      ctx.lineCap='round';
+      ctx.shadowColor=glow;
+      ctx.shadowBlur=12;
+
+      const trail=ctx.createLinearGradient(
+        b.prevX,b.prevY,b.x,b.y
+      );
+
+      trail.addColorStop(0,'rgba(255,255,255,0)');
+      trail.addColorStop(1,glow);
+
+      ctx.strokeStyle=trail;
+      ctx.lineWidth=5;
+      ctx.beginPath();
+      ctx.moveTo(b.prevX,b.prevY);
+      ctx.lineTo(b.x,b.y);
+      ctx.stroke();
+
+      ctx.shadowBlur=8;
+      ctx.fillStyle=core;
+      ctx.beginPath();
+      ctx.arc(b.x,b.y,bulletRadius*0.78,0,Math.PI*2);
+      ctx.fill();
+
+      ctx.restore();
+    });
+
+    if (gameOver) {
+      ctx.save();
+      ctx.globalAlpha = tankExplosion ? clamp((tankExplosion.age-0.25)/0.35, 0, 1) : 1;
+      ctx.fillStyle='#0009';
+      ctx.fillRect(0,0,W,H);
+
+      ctx.fillStyle='#fff';
+      ctx.textAlign='center';
+      ctx.font='bold 38px Arial';
+      ctx.fillText(winnerText,W/2,H/2);
+
+      ctx.font='18px Arial';
+      ctx.fillText(
+        lan?.seat === 1 ? tr('等待房主开始下一局', 'Waiting for the host to restart')
+          : tr('点击“重新开始”进行下一局', 'Click Restart to play again'),
+        W/2,H/2+38
+      );
+      ctx.restore();
+    }
+  }
+
+  function loop(timestamp) {
+    const dt=Math.min((timestamp-lastTime)/1000||0,0.033);
+    lastTime=timestamp;
+    if (screen === 'game') {
+      if (lan?.seat !== 1) update(dt);
+      updateEffectsDisplay();
+      updateSupplyDisplay();
+      draw();
+    }
+    sendLanFrame(timestamp);
+    requestAnimationFrame(loop);
+  }
+
+  function eventCode(event) {
+    if (event.code && event.code !== 'Unidentified') return event.code;
+    if (/^[a-z]$/i.test(event.key)) return 'Key' + event.key.toUpperCase();
+    if (/^[0-9]$/.test(event.key)) return 'Digit' + event.key;
+    return event.key === ' ' ? 'Space' : event.key;
+  }
+
+  function captureBinding(code) {
+    const { player, action } = pendingBinding;
+    if (code === 'Escape') {
+      pendingBinding = null;
+      renderBindings();
+      return;
+    }
+    if (!isBindable(code)) {
+      renderBindings(tr('请选择字母、数字、方向键、空格、Enter 或 Shift。', 'Choose a letter, number, arrow, Space, Enter, or Shift.'));
+      return;
+    }
+    if (bindings[player][action] !== code && bindings.some(row => row.includes(code))) {
+      renderBindings(tr('这个键已被占用，请试另一个键。', 'That key is already in use.'));
+      return;
+    }
+    bindings[player][action] = code;
+    pendingBinding = null;
+    saveBindings();
+    updateControlText();
+    renderBindings(tr('键位已更新。', 'Key updated.'));
+  }
+
+  function applySelection(player, action) {
+    if (selectionReady[player] || ![2,3,4].includes(action)) return;
+    if (action === 4) selectionReady[player] = true;
+    else {
+      const change = action === 2 ? -1 : 1;
+      selection[player] = (selection[player] + change + tankTypes.length) % tankTypes.length;
+    }
+    if (selectionReady.every(Boolean)) startGame();
+    else renderSelection();
+  }
+
+  window.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const code = eventCode(event);
+    if (screen === 'controls' && pendingBinding) {
+      event.preventDefault();
+      if (!event.repeat) captureBinding(code);
+      return;
+    }
+    if (screen === 'game' && event.target?.tagName === 'BUTTON' && (code === 'Space' || code === 'Enter')) return;
+    if (lan?.token) {
+      networkKey(event,code,true);
+      return;
+    }
+    if (screen === 'selection') {
+      const player = bindings.findIndex(row => [row[2],row[3],row[4]].includes(code));
+      if (player < 0) return;
+      event.preventDefault();
+      if (!event.repeat) applySelection(player,bindings[player].indexOf(code));
+      return;
+    }
+    if (screen !== 'game' || !bindings.some(row => row.includes(code))) return;
+    event.preventDefault();
+    if (event.repeat && !keys.has(code)) return;
+    const abilityPlayer = bindings.findIndex(row => row[6] === code);
+    if (abilityPlayer !== -1 && !event.repeat && !keys.has(code)) useAbility(tanks[abilityPlayer]);
+    keys.add(code);
+  });
+  window.addEventListener('keyup', event => {
+    const code = eventCode(event);
+    if (lan?.token) networkKey(event,code,false);
+    else keys.delete(code);
+  });
+  window.addEventListener('blur', () => {
+    if (!lan?.ready) {
+      keys.clear();
+      return;
+    }
+    lan.held.clear();
+    if (lan.seat === 0) clearNetworkKeys(0);
+    else queueLanInput('release');
+  });
+  window.addEventListener('pagehide', () => {
+    if (lan?.token) relayLan(lan,'leave',null,true);
+  });
+
+  function startGame() {
+    showScreen('game');
+    resetAll();
+    canvas.focus({ preventScroll: true });
+  }
+
+  function openSelection() {
+    unlockSound();
+    selection.fill(0);
+    selectionReady.fill(false);
+    showScreen('selection');
+  }
+
+  document.getElementById('menu-start').addEventListener('click', openSelection);
+  for (const id of ['menu-sound','game-sound']) {
+    document.getElementById(id).addEventListener('click',toggleSound);
+  }
+  document.getElementById('menu-editor').addEventListener('click',openEditor);
+  setUpEditor();
+  document.getElementById('restart').addEventListener('click', openSelection);
+
+  document.getElementById('menu-lan').addEventListener('click',openToyLobby);
+  document.getElementById('toy-create').addEventListener('click',() => joinLan(''));
+  document.getElementById('toy-join-form').addEventListener('submit',event => {
+    event.preventDefault();
+    const input = document.getElementById('toy-room-code');
+    joinLan(input.value.trim().toUpperCase());
+  });
+  document.getElementById('toy-copy').addEventListener('click',copyToyCode);
+  document.getElementById('lan-start').addEventListener('click', () => {
+    if (lan?.seat === 0 && lan.ready && screen === 'lan') openSelection();
+  });
+  document.getElementById('lan-back').addEventListener('click', leaveLan);
+  document.getElementById('menu-tutorial').addEventListener('click', () => showScreen('tutorial'));
+  document.getElementById('menu-controls').addEventListener('click', () => showScreen('controls'));
+  for (const id of ['game-home', 'tutorial-back', 'controls-back', 'selection-back']) {
+    document.getElementById(id).addEventListener('click', () => {
+      if (lan?.token) leaveLan();
+      else showScreen('home');
+    });
+  }
+  document.getElementById('controls-defaults').addEventListener('click', () => {
+    bindings = defaultBindings.map(row => row.slice());
+    pendingBinding = null;
+    saveBindings();
+    updateControlText();
+    renderBindings(tr('已恢复默认键位。', 'Default keys restored.'));
+  });
+  for (const id of ['language', 'menu-language']) {
+    document.getElementById(id).addEventListener('click', () => {
+      language = tr('en', 'zh');
+      applyLanguage();
+    });
+  }
+
+  applyLanguage();
+  showScreen('home');
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

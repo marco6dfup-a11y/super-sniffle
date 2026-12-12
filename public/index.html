@@ -307,7 +307,7 @@ button[data-icon]::before {
   let screen = 'home';
   let pendingBinding = null;
   let lan = null;
-  const lanFrameInterval = 40;
+  const lanFrameInterval = 1000 / 15;
 
   const scoreEls = [
     null,
@@ -1430,7 +1430,8 @@ function makeTank(id, x, y, angle, color) {
       Object.assign(data, { tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals: lanVisuals });
     }
     session.sending = true;
-    session.nextFrame = timestamp + lanFrameInterval;
+    const elapsed = timestamp-session.nextFrame;
+    session.nextFrame += (Math.floor(elapsed/lanFrameInterval)+1)*lanFrameInterval;
     relayLan(session, 'frame', data).finally(() => { session.sending = false; });
   }
 

@@ -24,6 +24,10 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
 #tutorial-keys, #help { white-space: pre-line; }
 .menu-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .menu-home .menu-actions { justify-content: center; }
+.mouse-settings { display: grid; gap: 8px; margin: 14px 0 18px; }
+.mouse-settings label { display: flex; justify-content: space-between; gap: 12px; }
+.mouse-settings output { font-variant-numeric: tabular-nums; }
+.mouse-settings input { width: 100%; accent-color: #a5f5d4; }
 #menu-start { background: #a5f5d4; }
 .game-screen { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .binding-table { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
@@ -136,6 +140,7 @@ button[data-icon]::before {
     <button id="menu-lan" type="button" data-icon="📶">局域网联机</button>
     <button id="menu-tutorial" type="button" data-icon="📘">教程</button>
     <button id="menu-controls" type="button" data-icon="🎛️">自定义键位</button>
+    <button id="menu-settings" type="button" data-icon="⚙️">设置</button>
     <button id="menu-language" type="button" data-icon="🌐">English</button>
   </div>
 </section>
@@ -179,6 +184,17 @@ button[data-icon]::before {
     <button id="controls-defaults" type="button" data-icon="♻️">恢复默认键位</button>
     <button id="controls-back" type="button" data-icon="↩️">返回主菜单</button>
   </div>
+</section>
+<section class="menu" id="settings-screen" hidden>
+  <h2 id="settings-title">设置</h2>
+  <button id="mouse-mode" type="button" data-icon="🖱️" aria-pressed="false">联机鼠标模式 · 已关闭</button>
+  <p id="mouse-mode-help">联机可用。鼠标转动车身，空格开火，X 放技能，Shift 开镜。</p>
+  <div class="mouse-settings">
+    <label for="mouse-sensitivity"><span id="mouse-sensitivity-label">鼠标转向灵敏度</span>
+      <output id="mouse-sensitivity-value" for="mouse-sensitivity">100%</output></label>
+    <input id="mouse-sensitivity" type="range" min="50" max="150" step="5" value="100">
+  </div>
+  <button id="settings-back" type="button" data-icon="↩️">返回主菜单</button>
 </section>
 <section class="menu editor" id="editor-screen" hidden>
   <h2 id="editor-title">地图编辑器</h2>
@@ -285,14 +301,14 @@ button[data-icon]::before {
       detail: ['所有炮弹伤害 +25%。技能让 6 秒内的下一发无散布，弹速提高 30%。冷却 22 秒。',
         'All shells deal 25% more damage. Your next shot within 6 s has no spread and 30% more shell speed. 22 s cooldown.'] },
     { name: ['碎裂坦克','Shatter'], speed: 1, damageScale: 0.8, passive: 'fracture', cooldown: 35, openingLock: 5,
-      trait: ['伤害 −20%。命中使目标易伤 3 秒（受到伤害 +30%），并让移速减半 3 秒。',
-        '−20% damage. On hit: 30% more damage taken and half speed for 3 s.'],
-      detail: ['使敌方易伤 7 秒，受到伤害 +30%。开局 5 秒后可用，冷却 35 秒。',
-        'Makes the enemy take 30% more damage for 7 s. Unlocks 5 s into the round. 35 s cooldown.'] },
+      trait: ['炮弹伤害 −20%。命中使目标移速减半 3 秒，并施加 3 秒易伤（受到伤害 +30%）。已有易伤时保留较长的剩余时间。',
+        'Shell damage −20%. Hits halve movement speed for 3 s and apply 3 s of vulnerability (+30% damage taken). The longer remaining vulnerability timer is kept.'],
+      detail: ['给敌方施加 7 秒易伤（受到伤害 +30%），主动技能不减移速。开局 5 秒后可用，冷却 35 秒。',
+        'Applies 7 s of vulnerability (+30% damage taken) without slowing the enemy. Unlocks 5 s into the round. 35 s cooldown.'] },
     { name: ['补给坦克','Supply'], speed: 1, passive: 'supply', cooldown: 35,
       trait: ['每 7 秒自动补充 1 发炮弹，最多 15 发。','Restores 1 shell every 7 s, up to 15 shells.'],
-      detail: ['在车头前放下专用补给包，自身拾取后 1.5 秒内回复 50 点血量和 8 发炮弹。冷却 35 秒。',
-        'Drops a personal supply pack ahead. After pickup, restores 50 HP and 8 shells over 1.5 s. 35 s cooldown.'] },
+      detail: ['在车头前放下专用补给包，自身拾取后 1.5 秒内回复 20 点血量和 8 发炮弹。冷却 35 秒。',
+        'Drops a personal supply pack ahead. After pickup, restores 20 HP and 8 shells over 1.5 s. 35 s cooldown.'] },
     { name: ['导弹坦克','Missile'], speed: 1, reloadScale: 0.92, cooldown: 30, duration: 0,
       trait: ['辅助装填：主炮装填时间缩短 8%。','Assisted loading: the main gun reloads in 8% less time.'],
       detail: ['直射 1～2 枚导弹，撞敌方坦克、掩体或场地边界引爆。半径 3 个车身宽，每枚对敌方最多造成 35 点伤害。冷却 30 秒。',
@@ -323,11 +339,21 @@ button[data-icon]::before {
   const selectionReady = [false, false];
   const smokeScreens = [];
   const bindingStorageKey = 'tank-arena-key-bindings-v1';
+  const mouseModeStorageKey = 'tank-arena-mouse-mode-v1';
+  const mouseSensitivityKey = 'tank-arena-mouse-sensitivity-v1';
+  let mouseMode = false;
+  let mouseSensitivity = 100;
+  try {
+    mouseMode = localStorage.getItem(mouseModeStorageKey) === 'true';
+    const saved = Number(localStorage.getItem(mouseSensitivityKey));
+    if (Number.isInteger(saved) && saved >= 50 && saved <= 150) mouseSensitivity = saved;
+  } catch {}
   let bindings = loadBindings();
   let screen = 'home';
   let pendingBinding = null;
   let lan = null;
   const lanFrameInterval = 1000 / 6;
+  const turnRate = 2.8;
 
   const scoreEls = [
     null,
@@ -428,7 +454,7 @@ button[data-icon]::before {
   const activeVulnerableDuration = 7;
   const spawnShieldDuration = 2;
   const fieldSupplyDuration = 1.5;
-  const fieldSupplyHp = tankMaxHP*0.5;
+  const fieldSupplyHp = 20;
   const fieldSupplyAmmo = Math.ceil(maxAmmo*0.5);
   let repairPack = null;
   let grassLayer;
@@ -518,6 +544,16 @@ function makeTank(id, x, y, angle, color) {
       t.aimProgress = Math.min(target, t.aimProgress + change);
     else if (t.aimProgress > target)
       t.aimProgress = Math.max(target, t.aimProgress - change);
+  }
+
+  function approachAngle(current, target, step) {
+    const difference = Math.atan2(Math.sin(target-current),Math.cos(target-current));
+    const next = current+clamp(difference,-step,step);
+    return Math.atan2(Math.sin(next),Math.cos(next));
+  }
+
+  function headingForDisplay(tank) {
+    return (lan?.seat === 1 ? lan.displayHeadings[tank.id-1] : undefined) ?? tank.angle;
   }
 
   function shuffled(values) {
@@ -1207,11 +1243,37 @@ function makeTank(id, x, y, angle, color) {
     const rows = bindings.map((row, player) =>
       'P' + (player+1) + ' · ' + row.map((code, action) => names[action] + ' ' + keyLabel(code)).join(' / '));
     document.getElementById('tutorial-keys').textContent = rows.join('\n');
-    document.getElementById('help').textContent = lan?.token
-      ? rows[0].replace(/^P1/, 'P' + (lan.seat + 1)) : rows.join('\n');
+    const mouseControls = mouseMode && lan?.token;
+    document.getElementById('help').textContent = mouseControls
+      ? 'P' + (lan.seat + 1) + ' · ' + onlineBindings().slice(0,2)
+        .map((code,i) => names[i] + ' ' + keyLabel(code)).join(' / ') +
+        tr(' / 鼠标转动车身 / 空格开火 / Shift 开镜 / X 放技能', ' / Mouse steering / Space fire / Shift aim / X ability')
+      : lan?.token ? rows[0].replace(/^P1/, 'P' + (lan.seat + 1)) : rows.join('\n');
     document.getElementById('hint').textContent = tr(
       '普通射击有 ±10° 偏差，按住开镜键 0.5 秒可收窄散布。',
       'Normal shots have ±10° spread. Hold Aim for 0.5 s to tighten it.');
+  }
+
+  function onlineBindings(selecting = false) {
+    if (!mouseMode) return bindings[0];
+    const fixed = ['Space','ShiftLeft','ShiftRight','KeyX','KeyA','KeyD'];
+    const movement = bindings[0].slice(0,2);
+    return [...(movement.some(code => fixed.includes(code)) ? defaultBindings[0].slice(0,2) : movement),
+      ...(selecting ? ['KeyA','KeyD'] : [null,null]), 'Space','ShiftLeft','KeyX'];
+  }
+
+  function renderMouseModeSetting() {
+    const button = document.getElementById('mouse-mode');
+    button.textContent = mouseMode ? tr('联机鼠标模式 · 已开启','Online mouse controls · On')
+      : tr('联机鼠标模式 · 已关闭','Online mouse controls · Off');
+    button.setAttribute('aria-pressed', String(mouseMode));
+    document.getElementById('mouse-mode-help').textContent = tr(
+      '鼠标转动车身，炮管朝向车头。对战中 A/D 停用。空格开火，X 放技能，Shift 开镜。前进和倒车沿用 P1 键位，冲突时用 W/S。',
+      'Mouse steers the hull with the cannon fixed forward. A/D is disabled in battle. Space fires, X uses the ability, Shift aims. Uses P1 forward and reverse keys or W/S if they conflict.');
+    const slider = document.getElementById('mouse-sensitivity');
+    slider.value = String(mouseSensitivity);
+    slider.setAttribute('aria-valuetext',mouseSensitivity + '%');
+    document.getElementById('mouse-sensitivity-value').textContent = mouseSensitivity + '%';
   }
 
   function localizeMenu() {
@@ -1224,6 +1286,8 @@ function makeTank(id, x, y, angle, color) {
       'editor-delete': ['删除所选','Delete selected'], 'editor-save': ['保存地图','Save map'],
       'editor-play': ['用这张图对战','Play this map'], 'editor-back': ['返回主菜单','Back to menu'],
       'menu-controls': ['自定义键位', 'Customize keys'], 'tutorial-title': ['教程', 'Tutorial'],
+      'menu-settings': ['设置','Settings'], 'settings-title': ['设置','Settings'],
+      'settings-back': ['返回主菜单','Back to menu'], 'mouse-sensitivity-label': ['鼠标转向灵敏度','Mouse steering sensitivity'],
       'controls-title': ['自定义键位', 'Customize keys'], 'binding-action': ['动作', 'Action'],
       'controls-defaults': ['恢复默认键位', 'Restore defaults'], 'game-home': ['主菜单', 'Main menu'],
       'tutorial-back': ['返回主菜单', 'Back to menu'], 'controls-back': ['返回主菜单', 'Back to menu'],
@@ -1258,6 +1322,7 @@ function makeTank(id, x, y, angle, color) {
       return item;
     }));
     if (screen === 'controls') renderBindings();
+    if (screen === 'settings') renderMouseModeSetting();
     if (screen === 'selection') renderSelection();
     if (screen === 'editor') renderEditorPalette();
   }
@@ -1298,10 +1363,20 @@ function makeTank(id, x, y, angle, color) {
     screen = next;
     pendingBinding = null;
     keys.clear();
+    if (lan?.held) lan.held.clear();
+    canvas.style.cursor = next === 'game' && lan?.token && mouseMode ? 'crosshair' : '';
+    if (next === 'game' && lan?.token) {
+      lan.aimPoints.fill(null);
+      lan.displayHeadings.fill(undefined);
+      lan.pendingAim = null;
+      lan.lastAim = null;
+    }
     const screens = { home: 'menu-home', lan: 'lan-screen', tutorial: 'tutorial-screen', controls: 'controls-screen', editor: 'editor-screen',
+      settings: 'settings-screen',
       selection: 'selection-screen', game: 'game-screen' };
     for (const [name, id] of Object.entries(screens)) document.getElementById(id).hidden = name !== screen;
     if (screen === 'controls') renderBindings();
+    if (screen === 'settings') renderMouseModeSetting();
     if (screen === 'selection') renderSelection();
     if (screen === 'editor') {
       renderEditorPalette();
@@ -1358,7 +1433,8 @@ function makeTank(id, x, y, angle, color) {
     }
     const actions = document.getElementById('toy-room-actions');
     actions.hidden = true;
-    const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve() };
+    const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve(),
+      aimPoints: [null,null], displayHeadings: [undefined,undefined], nextAim: 0, pendingAim: null, lastAim: null };
     lan = session;
     status.textContent = tr('正在连接联机服务器…','Connecting to the online server…');
     try {
@@ -1394,6 +1470,11 @@ function makeTank(id, x, y, angle, color) {
         if (lan !== session || !session.ready || session.seat !== 0) return;
         const { action,down } = JSON.parse(event.data);
         setLanInput(1,action,down);
+      });
+      source.addEventListener('aim-point',event => {
+        if (lan === session && session.ready && session.seat === 0 && screen === 'game') {
+          session.aimPoints[1] = JSON.parse(event.data);
+        }
       });
       source.addEventListener('release',() => {
         if (lan === session && session.seat === 0) clearNetworkKeys(1);
@@ -1498,18 +1579,29 @@ function makeTank(id, x, y, angle, color) {
 
   function networkKey(event, code, down) {
     if (!lan?.ready || !['selection','game'].includes(screen)) return false;
-    const action = bindings[0].indexOf(code);
+    const action = mouseMode && code === 'ShiftRight' ? 5 : onlineBindings(screen === 'selection').indexOf(code);
     if (action === -1) return false;
     event.preventDefault();
     if (down) {
       if (event.repeat || lan.held.has(action)) return true;
       lan.held.add(action);
     } else {
+      if (mouseMode && action === 5 && event.shiftKey) return true;
       if (!lan.held.delete(action)) return true;
     }
     if (lan.seat === 0) setLanInput(0, action, down);
     else queueLanInput('input', { action, down });
     return true;
+  }
+
+  function sendPointerAim(timestamp) {
+    const session = lan;
+    const point = session?.pendingAim;
+    if (!point || session.sendingAim || timestamp < session.nextAim) return;
+    session.pendingAim = null;
+    session.nextAim = timestamp+lanFrameInterval;
+    session.sendingAim = true;
+    relayLan(session,'aim-point',point).finally(() => { session.sendingAim = false; });
   }
 
   function sendLanFrame(timestamp) {
@@ -1559,7 +1651,7 @@ function makeTank(id, x, y, angle, color) {
   function renderSelection() {
     selection.forEach((type, player) => {
       const id = player + 1;
-      const keys = bindings[lan?.token ? 0 : player];
+      const keys = lan?.token ? onlineBindings(true) : bindings[player];
       document.getElementById('selection-name-'+id).textContent = 'P' + id + ' · ' + tr(...tankTypes[type].name);
       const icon = document.getElementById('selection-icon-'+id);
       const surface = icon.getContext('2d');
@@ -1598,10 +1690,18 @@ function makeTank(id, x, y, angle, color) {
   function moveTank(t, forward, backward, left, right, dt) {
     if (!t.alive || gameOver) return;
 
-    const turnSpeed = 2.8 * (1 - 0.5 * t.aimProgress);
-
-    if (left) t.angle -= turnSpeed * dt;
-    if (right) t.angle += turnSpeed * dt;
+    const point = lan?.aimPoints[t.id-1];
+    if (point) {
+      t.steeringSensitivity = point.sensitivity ?? 100;
+      const dx = point.x-t.x, dy = point.y-t.y;
+      if (dx*dx+dy*dy >= 1) {
+        t.angle = approachAngle(t.angle,Math.atan2(dy,dx),turnRate*t.steeringSensitivity/100*dt);
+      }
+    } else {
+      const turnSpeed = turnRate * (1 - 0.5 * t.aimProgress);
+      if (left) t.angle -= turnSpeed * dt;
+      if (right) t.angle += turnSpeed * dt;
+    }
 
     let direction = 0;
     if (forward) direction++;
@@ -2508,7 +2608,7 @@ function makeTank(id, x, y, angle, color) {
     ctx.shadowBlur = 6;
 
     for (const offset of [-spreadAngle, spreadAngle]) {
-      const angle = t.angle + offset;
+      const angle = headingForDisplay(t) + offset;
 
       const x1 = t.x + Math.cos(angle)*start;
       const y1 = t.y + Math.sin(angle)*start;
@@ -2565,12 +2665,15 @@ function makeTank(id, x, y, angle, color) {
     shape([[-8,-4], [-3,-8], [5,-6], [8,0], [5,6], [-3,8], [-8,4]], shade, '#111a24', surface);
     disk(-2, 0, t.type === 1 ? 5 : 3.5, light, surface);
     if (t.type === 2) shape([[2,-5], [7,0], [2,5], [3,0]], light, undefined, surface);
+    if (t.type === 4) {
+      disk(15, 0, 2.7, '#ffe299', surface);
+      if (t.abilityTime > 0) disk(28, 0, 2.2, '#ffdc72', surface);
+    }
     if (t.type === 3) {
       surface.fillStyle = '#b8f9dd';
       surface.fillRect(-9, -1.5, 8, 3);
       surface.fillRect(-6.5, -4, 3, 8);
     }
-    if (t.type === 4) disk(15, 0, 2.7, '#ffe299', surface);
     if (t.type === 5) {
       shape([[-10,-7], [-4,-4], [-10,-1], [-13,-4]], '#d8b5ff', undefined, surface);
       shape([[-10,1], [-4,4], [-10,7], [-13,4]], '#d8b5ff', undefined, surface);
@@ -2602,14 +2705,13 @@ function makeTank(id, x, y, angle, color) {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.rotate(t.angle);
+    ctx.rotate(headingForDisplay(t));
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.25;
     if (t.type === 2 && t.abilityTime > 0) {
       shape([[-14,-5], [-23,-4], [-31-Math.sin(lastTime/64)*4,0], [-23,4], [-14,5]], '#b0faffb0');
     }
     drawTankHull(t, ctx);
-    if (t.type === 4 && t.abilityTime > 0) disk(28, 0, 2.2, '#ffdc72');
     if (t.slowTime > 0 && !gameOver) drawRearFlame(t.id);
     if (t.repairTime > 0 || t.fieldSupplyTime > 0) {
       const rise = (lastTime % 510) / 510;
@@ -3482,7 +3584,14 @@ function makeTank(id, x, y, angle, color) {
     const dt=Math.min((timestamp-lastTime)/1000||0,0.033);
     lastTime=timestamp;
     if (screen === 'game') {
-      if (lan?.seat !== 1) update(dt);
+      if (lan?.seat === 1) {
+        for (const tank of tanks) {
+          const index = tank.id-1;
+          lan.displayHeadings[index] = tank.steeringSensitivity ?
+            approachAngle(lan.displayHeadings[index] ?? tank.angle,tank.angle,turnRate*tank.steeringSensitivity/100*dt) : undefined;
+        }
+        sendPointerAim(timestamp);
+      } else update(dt);
       updateEffectsDisplay();
       updateSupplyDisplay();
       draw();
@@ -3539,7 +3648,8 @@ function makeTank(id, x, y, angle, color) {
       if (!event.repeat) captureBinding(code);
       return;
     }
-    if (screen === 'game' && event.target?.tagName === 'BUTTON' && (code === 'Space' || code === 'Enter')) return;
+    if (screen === 'game' && event.target?.tagName === 'BUTTON' &&
+        (code === 'Enter' || (code === 'Space' && !(lan?.token && mouseMode)))) return;
     if (lan?.token) {
       networkKey(event,code,true);
       return;
@@ -3562,6 +3672,21 @@ function makeTank(id, x, y, angle, color) {
     const code = eventCode(event);
     if (lan?.token) networkKey(event,code,false);
     else keys.delete(code);
+  });
+  window.addEventListener('pointermove', event => {
+    if (!mouseMode || !lan?.ready || screen !== 'game' || event.pointerType === 'touch') return;
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const point = {
+      x: Math.round(clamp((event.clientX-bounds.left)*W/bounds.width,0,W)),
+      y: Math.round(clamp((event.clientY-bounds.top)*H/bounds.height,0,H)),
+      sensitivity: mouseSensitivity
+    };
+    if (lan.seat === 0) lan.aimPoints[0] = point;
+    else if (lan.lastAim?.x !== point.x || lan.lastAim.y !== point.y) {
+      lan.lastAim = point;
+      lan.pendingAim = point;
+    }
   });
   window.addEventListener('blur', () => {
     if (!lan?.ready) {
@@ -3610,7 +3735,18 @@ function makeTank(id, x, y, angle, color) {
   document.getElementById('lan-back').addEventListener('click', leaveLan);
   document.getElementById('menu-tutorial').addEventListener('click', () => showScreen('tutorial'));
   document.getElementById('menu-controls').addEventListener('click', () => showScreen('controls'));
-  for (const id of ['game-home', 'tutorial-back', 'controls-back', 'selection-back']) {
+  document.getElementById('menu-settings').addEventListener('click', () => showScreen('settings'));
+  document.getElementById('mouse-mode').addEventListener('click', () => {
+    mouseMode = !mouseMode;
+    try { localStorage.setItem(mouseModeStorageKey,String(mouseMode)); } catch {}
+    renderMouseModeSetting();
+  });
+  document.getElementById('mouse-sensitivity').addEventListener('input', event => {
+    mouseSensitivity = Number(event.target.value);
+    try { localStorage.setItem(mouseSensitivityKey,String(mouseSensitivity)); } catch {}
+    renderMouseModeSetting();
+  });
+  for (const id of ['game-home', 'tutorial-back', 'controls-back', 'settings-back', 'selection-back']) {
     document.getElementById(id).addEventListener('click', () => {
       if (lan?.token) leaveLan();
       else showScreen('home');

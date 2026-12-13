@@ -13,10 +13,13 @@ const maxRooms = 128;
 const renderGameServices = ['srv-dceru8dg1s2s738h8tfg','srv-dcerm9q9lscs73eqv5q0'];
 const outboundAllowance = 5_000_000_000;
 const metricsKey = process.env.TANK_RENDER_METRICS_KEY;
+const easternDay = new Intl.DateTimeFormat('en-US',{
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
+});
 let bandwidthSnapshot = {
   month: '2026-12', checkedAt: '2026-12-13T14:22:33Z', usedBytes: 50_477_272
 };
-let nextMetricsCheck = 0;
+let metricsRetryAfter = 0;
 let metricsRequest;
 const allowedOrigins = new Set((process.env.TOY_ALLOWED_ORIGINS ||
   'https://www.bilibili.com,https://www.bilibilitoy.com').split(',').map(value => value.trim()).filter(Boolean));
@@ -70,13 +73,15 @@ async function bandwidthStatus() {
   const now = new Date();
   const checkedAt = now.toISOString();
   const month = checkedAt.slice(0,7);
-  if (metricsKey && !metricsRequest && now.getTime() >= nextMetricsCheck) {
+  const day = easternDay.format(now);
+  const checkedToday = bandwidthSnapshot.month === month && bandwidthSnapshot.day === day;
+  if (metricsKey && !checkedToday && !metricsRequest && now.getTime() >= metricsRetryAfter) {
     const startTime = month+'-01T00:00:00Z';
-    nextMetricsCheck = now.getTime()+60_000;
     metricsRequest = readBandwidth(startTime,checkedAt).then(usedBytes => {
-      bandwidthSnapshot = { month, checkedAt, usedBytes, refreshed: true };
-      nextMetricsCheck = now.getTime()+15*60_000;
-    }).catch(() => {}).finally(() => { metricsRequest = undefined; });
+      bandwidthSnapshot = { month, day, checkedAt, usedBytes, refreshed: true };
+    }).catch(() => {
+      metricsRetryAfter = Date.now()+60_000;
+    }).finally(() => { metricsRequest = undefined; });
   }
   await metricsRequest;
   if (bandwidthSnapshot.month !== month) {

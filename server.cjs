@@ -164,6 +164,14 @@ function relay(response,{ token,kind,data }) {
   else if (kind === 'frame' && player.seat === 0 && validFrame(data)) event(peer,'frame',data);
   else if (kind === 'input' && player.seat === 1 && Number.isInteger(data?.action) &&
       data.action >= 0 && data.action <= 6 && typeof data.down === 'boolean') event(peer,'input',data);
+  else if (kind === 'aim-point' && player.seat === 1 && Number.isInteger(data?.x) && Number.isInteger(data?.y) &&
+      data.x >= 0 && data.x <= 900 && data.y >= 0 && data.y <= 560) {
+    const sensitivity = data.sensitivity ?? 100;
+    if (!Number.isInteger(sensitivity) || sensitivity < 50 || sensitivity > 150) {
+      return json(response,400,{ error: 'message' });
+    }
+    event(peer,'aim-point',{ x: data.x, y: data.y, sensitivity });
+  }
   else if (kind === 'release' && player.seat === 1) event(peer,'release',null);
   else return json(response,400,{ error: 'message' });
   json(response,200,{ ok: true });

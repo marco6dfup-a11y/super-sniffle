@@ -30,6 +30,7 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
 .binding-table th, .binding-table td { padding: 5px; border-bottom: 1px solid #41525e; text-align: left; }
 .binding-table button { min-width: 84px; }
 .binding-table button[aria-pressed="true"] { background: #fde68a; }
+#binding-hint { min-height: 1.55em; margin: 4px 0 12px; }
 #toy-room-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; }
 #toy-join-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #toy-room-code, #toy-code-display {
@@ -37,11 +38,10 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
   background: #141d27; color: #fff; font: inherit; letter-spacing: 0.12em;
 }
 #toy-copy-status { min-height: 1em; margin: 4px 0 8px; }
-#binding-hint { min-height: 1.55em; margin: 4px 0 12px; }
 .selection-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .selection-players article { background: #17242d; border: 1px solid #495d68; border-radius: 8px; padding: 10px; }
 .selection-players h3 { margin: 0 0 8px; font-size: 16px; }
-.selection-players p { margin: 6px 0; font-size: 13px; }
+.selection-players p { margin: 6px 0; font-size: 13px; white-space: pre-line; }
 .selection-players canvas { width: 100%; border: 1px solid #41525e; border-radius: 6px; box-shadow: none; background: #21323a; }
 .selection-players [data-ready="true"] { color: #a5f5d4; }
 #selection-back { margin-top: 12px; }
@@ -81,6 +81,7 @@ button[data-icon]::before {
 #status { font-weight: bold; color: #fde68a; }
 .round-status { text-align: center; }
 #supply-countdown { display: block; color: #bfe3d3; font-size: 12px; font-variant-numeric: tabular-nums; }
+#battle-weather { display: block; color: #c8e2ef; font-size: 12px; }
 #p1ammo, #p2ammo {
   display: inline-block; margin-left: 5px;
   color: #facc15; font-size: 13px; white-space: nowrap;
@@ -109,6 +110,9 @@ button[data-icon]::before {
 .effect-tile[data-effect="vulnerable"] { --effect-bg: #52306c; --effect-color: #f3d5ff; }
 .effect-tile[data-effect="fractureSlow"] { --effect-bg: #234269; --effect-color: #bfe2ff; }
 .effect-tile[data-effect="reloadSupply"] { --effect-bg: #513d24; --effect-color: #ffe1a2; }
+.effect-tile[data-effect="fieldSupply"] { --effect-bg: #234b40; --effect-color: #b2f2d3; }
+.effect-tile[data-effect="spawnShield"] { --effect-bg: #20475f; --effect-color: #c2edff; }
+.effect-tile[data-effect="openingLock"] { --effect-bg: #493859; --effect-color: #ede0ff; }
 .effect-track { display: block; height: 3px; border-radius: 3px; overflow: hidden; background: #0005; }
 .effect-fill { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; }
 .small {
@@ -129,7 +133,7 @@ button[data-icon]::before {
     <button id="menu-start" type="button" data-icon="▶️">开始游戏</button>
     <button id="menu-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
     <button id="menu-editor" type="button" data-icon="🧱">地图编辑器</button>
-    <button id="menu-lan" type="button" data-icon="🌐">在线联机</button>
+    <button id="menu-lan" type="button" data-icon="📶">局域网联机</button>
     <button id="menu-tutorial" type="button" data-icon="📘">教程</button>
     <button id="menu-controls" type="button" data-icon="🎛️">自定义键位</button>
     <button id="menu-language" type="button" data-icon="🌐">English</button>
@@ -225,6 +229,7 @@ button[data-icon]::before {
   <div class="round-status">
     <div id="status">准备开始</div>
     <span id="supply-countdown"></span>
+    <span id="battle-weather"></span>
   </div>
   <div>
     <span id="p2label">🔴 玩家2</span>：
@@ -260,24 +265,36 @@ button[data-icon]::before {
     ['KeyI', 'KeyK', 'KeyJ', 'KeyL', 'KeyU', 'KeyB', 'KeyO']
   ];
   const tankTypes = [
-    { name: ['标准坦克','Standard'], speed: 1, cooldown: 25, duration: 6, effect: 'smoke',
+    { name: ['标准坦克','Standard'], speed: 1, armorChance: 0.30, armorReduction: 0.25,
+      trait: ['应急装甲：每次受伤有 30% 概率减免 25% 伤害。','Fallback armor: each hit has a 30% chance to deal 25% less damage.'],
+      cooldown: 25, duration: 6, effect: 'smoke',
       detail: ['烟墙从车头正前方向两侧铺开，覆盖面积约为原烟雾的 3 倍。总计 6 秒，冷却 25 秒。',
         'A smoke wall spreads sideways in front of the tank, covering about three times the old cloud area. Lasts 6 s, with a 25 s cooldown.'] },
-    { name: ['重型坦克','Heavy'], speed: 1, cooldown: 30, duration: 0,
+    { name: ['重型坦克','Heavy'], speed: 1, armorReduction: 0.20, cooldown: 30, duration: 0,
+      trait: ['重装甲：受到的伤害降低 20%。','Heavy armor: takes 20% less damage.'],
       detail: ['在车头前放置挡一发敌方炮弹的沙袋，冷却 30 秒。','Deploy cover that blocks one enemy shell. 30 s cooldown.'] },
-    { name: ['侦察坦克','Scout'], speed: 1.06, boost: 1.15, cooldown: 16, duration: 3, effect: 'boost',
-      detail: ['基础移速 +6%。冲刺持续 3 秒，期间移速再提高 15%。冷却 16 秒。','+6% base speed. Boost adds 15% speed for 3 s. 16 s cooldown.'] },
-    { name: ['维修坦克','Repair'], speed: 1, cooldown: 28, duration: 0,
+    { name: ['侦察坦克','Scout'], speed: 1.10, boost: 1.15, cooldown: 16, duration: 3, effect: 'boost',
+      trait: ['轻型底盘：基础移速提高 10%。','Light chassis: moves 10% faster.'],
+      detail: ['冲刺持续 3 秒，期间移速再提高 15%。冷却 16 秒。','Boost adds 15% speed for 3 s. 16 s cooldown.'] },
+    { name: ['维修坦克','Repair'], speed: 1, repairKitBonus: 10, cooldown: 28, duration: 0,
+      trait: ['高效维修：维修包额外恢复 10 点血量。','Efficient repair: kits restore 10 extra HP.'],
       detail: ['受损时可在 2 秒内修复自身 30 点血量，冷却 28 秒。','When damaged, restores 30 HP over 2 s. 28 s cooldown.'] },
-    { name: ['狙击坦克','Sniper'], speed: 1, damageScale: 1.25, cooldown: 22, duration: 6, effect: 'precision',
+    { name: ['狙击坦克','Sniper'], speed: 1, damageScale: 1.25, laserScale: 2, shellSpeedScale: 1.15,
+      trait: ['远程瞄具：瞄准激光长度翻倍，普通炮弹弹速提高 15%。','Long-range optics: double the aim laser length and 15% faster shells.'],
+      cooldown: 22, duration: 6, effect: 'precision',
       detail: ['所有炮弹伤害 +25%。技能让 6 秒内的下一发无散布，弹速提高 30%。冷却 22 秒。',
         'All shells deal 25% more damage. Your next shot within 6 s has no spread and 30% more shell speed. 22 s cooldown.'] },
-    { name: ['碎裂坦克','Shatter'], speed: 1, damageScale: 0.8, passive: 'fracture',
-      detail: ['伤害 −20%。命中使目标易伤 3 秒（受到伤害 +30%），并让移速减半 3 秒。',
-        '−20% damage. On hit: 30% more damage taken and half speed for 3 s.'] },
-    { name: ['补给坦克','Supply'], speed: 1, passive: 'supply',
-      detail: ['每 7 秒自动补充 1 发炮弹，最多 15 发。','Restores 1 shell every 7 s, up to 15 shells.'] },
-    { name: ['导弹坦克','Missile'], speed: 1, cooldown: 30, duration: 0,
+    { name: ['碎裂坦克','Shatter'], speed: 1, damageScale: 0.8, passive: 'fracture', cooldown: 35, openingLock: 5,
+      trait: ['伤害 −20%。命中使目标易伤 3 秒（受到伤害 +30%），并让移速减半 3 秒。',
+        '−20% damage. On hit: 30% more damage taken and half speed for 3 s.'],
+      detail: ['使敌方易伤 7 秒，受到伤害 +30%。开局 5 秒后可用，冷却 35 秒。',
+        'Makes the enemy take 30% more damage for 7 s. Unlocks 5 s into the round. 35 s cooldown.'] },
+    { name: ['补给坦克','Supply'], speed: 1, passive: 'supply', cooldown: 35,
+      trait: ['每 7 秒自动补充 1 发炮弹，最多 15 发。','Restores 1 shell every 7 s, up to 15 shells.'],
+      detail: ['在车头前放下专用补给包，自身拾取后 1.5 秒内回复 50 点血量和 8 发炮弹。冷却 35 秒。',
+        'Drops a personal supply pack ahead. After pickup, restores 50 HP and 8 shells over 1.5 s. 35 s cooldown.'] },
+    { name: ['导弹坦克','Missile'], speed: 1, reloadScale: 0.92, cooldown: 30, duration: 0,
+      trait: ['辅助装填：主炮装填时间缩短 8%。','Assisted loading: the main gun reloads in 8% less time.'],
       detail: ['直射 1～2 枚导弹，撞敌方坦克、掩体或场地边界引爆。半径 3 个车身宽，每枚对敌方最多造成 35 点伤害。冷却 30 秒。',
         'Fires 1–2 straight missiles. They detonate on enemy tanks, cover, or the arena edge. Each deals up to 35 damage within three tank widths. 30 s cooldown.'] }
   ];
@@ -290,6 +307,9 @@ button[data-icon]::before {
     vulnerable: ['💥 易伤 +30%','💥 Vulnerable +30%'],
     fractureSlow: ['🐌 碎裂减速','🐌 Shatter slow'],
     reloadSupply: ['📦 自动补弹','📦 Ammo refill'],
+    fieldSupply: ['📦 补给中','📦 Resupplying'],
+    spawnShield: ['🛡️ 开局无敌','🛡️ Spawn protection'],
+    openingLock: ['🔒 技能准备','🔒 Unlocking ability'],
     cooldown: ['⏳ 技能冷却','⏳ Cooldown'],
     blocked: ['🚧 前方空间不足','🚧 No room for cover']
   };
@@ -319,6 +339,8 @@ button[data-icon]::before {
   let language = 'zh';
 
   const tankSize = 28;
+  const riverRadius = tankSize;
+  const riverSpeedScale = 0.60;
   const originalSmokeRadius = tankSize*3;
   const smokeWallWidth = originalSmokeRadius*5;
   const smokeWallDepth = Math.PI*originalSmokeRadius*0.6;
@@ -346,6 +368,8 @@ button[data-icon]::before {
   const trackMarks = [];
   const trackSpacing = 7;
   const trackLifetime = 3.2;
+  const wetTrackRange = tankSize*2.4;
+  const wakeLifetime = 0.66;
   const dustLifetime = 0.35;
   const slowTrailLifetime = 0.46;
   const explosionLifetime = 1.05;
@@ -401,8 +425,18 @@ button[data-icon]::before {
   const rearSlowSpeed = 0.5;
   const fractureSlowDuration = 3;
   const vulnerableDuration = 3;
+  const activeVulnerableDuration = 7;
+  const spawnShieldDuration = 2;
+  const fieldSupplyDuration = 1.5;
+  const fieldSupplyHp = tankMaxHP*0.5;
+  const fieldSupplyAmmo = Math.ceil(maxAmmo*0.5);
   let repairPack = null;
   let grassLayer;
+  let battleGrassLayer;
+  let grassPatches = null;
+  let rivers = [];
+  let weather = 'sun';
+  let terrainSeed;
   let scores = [0, 0, 0];
   let lastTime = 0;
   let gameOver = false;
@@ -438,7 +472,7 @@ function makeTank(id, x, y, angle, color) {
   return {
     id, x, y, angle, color, type,
     moveSpeed: 235 * 0.75 * tankTypes[type].speed,
-    reloadTime: 0.62,
+    reloadTime: 0.62 * (tankTypes[type].reloadScale ?? 1),
     speed: 0,
     fireCooldown: 0,
     ammo: maxAmmo,
@@ -447,15 +481,21 @@ function makeTank(id, x, y, angle, color) {
     alive: true,
     aimProgress: 0,
     trackDistance: 0,
+    wetTrackDistance: 0,
     slowTime: 0,
     repairTime: 0,
     repairApplied: 0,
     repairTotal: repairPackAmount,
     vulnerableTime: 0,
+    vulnerableTotal: vulnerableDuration,
     fractureSlowTime: 0,
     smokeDelay: 0,
     abilityTime: 0,
     abilityCooldown: 0,
+    openingLock: tankTypes[type].openingLock ?? 0,
+    spawnShield: spawnShieldDuration,
+    fieldSupplyTime: 0,
+    supplyDrop: null,
     abilityBlocked: 0
   };
 }
@@ -841,6 +881,49 @@ function makeTank(id, x, y, angle, color) {
     document.getElementById('editor-back').addEventListener('click',() => showScreen('home'));
   }
 
+  function rollTerrain(seed, randomMap = true) {
+    terrainSeed = seed;
+    let state = seed;
+    // The guest reconstructs the terrain from the host's seed, keeping snapshots small.
+    const random = () => {
+      state = (Math.imul(state,1664525)+1013904223) >>> 0;
+      return state/0x100000000;
+    };
+    weather = random() < 0.30 ? 'rain' : 'sun';
+    battleGrassLayer = null;
+    grassPatches = randomMap ? Array.from({ length: 6 }, () =>
+      [random()*W, random()*H, 0.65 + random()*0.9]) : null;
+    rivers = [];
+    if (!randomMap) return;
+    const horizontal = random() < 0.5;
+    const length = horizontal ? W : H;
+    const span = horizontal ? H : W;
+    const count = random() < 0.45 ? 2 : 1;
+    const singleBand = horizontal ? (random() < 0.5 ? 0.26 : 0.74) : 0.50;
+    const bands = count === 2 ? [0.26, 0.74] : [singleBand];
+
+    rivers = bands.map(band => {
+      const center = span*band + (random()-0.5)*54;
+      const phase = random()*Math.PI*2;
+      const bend = 12 + random()*16;
+      return Array.from({ length: 25 }, (_, index) => {
+        const along = length*index/24;
+        const across = center + Math.sin(index/24*7+phase)*bend + Math.sin(index/24*13+phase)*8;
+        return horizontal ? [along, across] : [across, along];
+      });
+    });
+  }
+
+  function inRiver(x, y) {
+    return rivers.some(points => points.some(([ax, ay], index) => {
+      if (index === 0) return false;
+      const [bx, by] = points[index-1];
+      const dx = bx-ax, dy = by-ay;
+      const position = clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy), 0, 1);
+      return (x-ax-position*dx)**2 + (y-ay-position*dy)**2 <= riverRadius**2;
+    }));
+  }
+
   function resetRound() {
     bullets.length = 0;
     missiles.length = 0;
@@ -858,11 +941,13 @@ function makeTank(id, x, y, angle, color) {
     supplyTimer = supplyInterval;
     repairPack = null;
 
-    if (playEditorMap && savedEditorMap) {
+    const useEditorMap = !lan?.token && playEditorMap && savedEditorMap;
+    if (useEditorMap) {
       obstacles.splice(0,obstacles.length,...savedEditorMap.map(editorCover));
     } else {
       makeObstacles();
     }
+    rollTerrain(Math.floor(Math.random()*0x100000000), !useEditorMap);
 
     tanks = [
       makeTank(1, 78, H/2, 0, playerColors[0]),
@@ -878,9 +963,11 @@ function makeTank(id, x, y, angle, color) {
     updateAmmoDisplay();
     updateEffectsDisplay();
     updateSupplyDisplay();
+    updateWeatherDisplay();
   }
 
   function applyLanguage() {
+    updateWeatherDisplay();
     const en = language === 'en';
 
     document.documentElement.lang = en ? 'en' : 'zh-CN';
@@ -1153,11 +1240,15 @@ function makeTank(id, x, y, angle, color) {
     const rules = tr([
       '两人共用一把键盘。前进和倒车沿车头方向移动，左转和右转改变车身朝向。',
       '坦克有 100 点血量。正面中弹扣 50，侧面扣 30，后部扣 70 并着火减速 4 秒。',
+      '每局开始后的 2 秒内，双方免疫伤害和敌方减益。',
+      '随机地图有草地和一到两条河。进河后移速降低 40%。每局随机遇到晴天或雨天，天气只影响画面。',
       '黄色弹药箱和绿色维修包每 15 秒同时刷新。弹药箱补满弹药，并缩短 70% 的剩余技能冷却；维修包在 2 秒内恢复 60 点血量。',
       '木箱中 10 发破坏，砖墙中 5 发破坏。石墙打不碎，少量炮弹能穿透。钢板打不碎，也挡住所有普通炮弹。'
     ], [
       'Two players share one keyboard. Use Forward and Reverse to drive and Left and Right to turn.',
       'Each tank has 100 HP. Front hits deal 50, side hits 30, and rear hits 70 and slow the tank for 4 seconds.',
+      'Both players are immune to damage and enemy debuffs for the first 2 seconds.',
+      'Random maps have grass and one or two rivers. Rivers reduce movement speed by 40%. Matches can be sunny or rainy, with visual effects only.',
       'Both supplies refresh every 15 seconds. Ammo boxes refill shells and reduce the remaining ability cooldown by 70%. Repair kits restore 60 HP over 2 seconds.',
       'Wood breaks after 10 hits and brick after 5. Stone is permanent, but some shells pass through. Steel is permanent and blocks all shells.'
     ]);
@@ -1427,7 +1518,7 @@ function makeTank(id, x, y, angle, color) {
         timestamp < session.nextFrame || !['selection','game'].includes(screen)) return;
     const data = { screen, selection, selectionReady };
     if (screen === 'game') {
-      Object.assign(data, { tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals: lanVisuals });
+      Object.assign(data, { terrainSeed, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals: lanVisuals });
     }
     session.sending = true;
     const elapsed = timestamp-session.nextFrame;
@@ -1450,6 +1541,10 @@ function makeTank(id, x, y, angle, color) {
       renderSelection();
     }
     if (screen !== 'game') return;
+    if (Number.isInteger(data.terrainSeed) && data.terrainSeed !== terrainSeed) {
+      rollTerrain(data.terrainSeed);
+      updateWeatherDisplay();
+    }
     ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion } = data);
     for (const [id, list] of Object.entries(lanVisuals)) {
       list.splice(0, list.length, ...data.visuals[id]);
@@ -1475,9 +1570,11 @@ function makeTank(id, x, y, angle, color) {
       if (player === 1) surface.rotate(Math.PI);
       drawTankHull({ id, type, color: playerColors[player] }, surface);
       surface.restore();
-      document.getElementById('selection-info-'+id).textContent = tr(...tankTypes[type].detail);
-      const abilityText = tankTypes[type].passive ? tr('被动技能', 'Passive ability')
-        : keyLabel(keys[6]) + tr(' 技能', ' ability');
+      const trait = tr('被动 · ', 'Passive · ') + tr(...tankTypes[type].trait);
+      const detail = tankTypes[type].detail;
+      document.getElementById('selection-info-'+id).textContent =
+        detail ? trait + '\n' + tr('主动 · ', 'Active · ') + tr(...detail) : trait;
+      const abilityText = keyLabel(keys[6]) + tr(' 技能', ' ability');
       document.getElementById('selection-keys-'+id).textContent =
         keyLabel(keys[2]) + ' / ' + keyLabel(keys[3]) + tr(' 切换 · ', ' to choose · ') +
         keyLabel(keys[4]) + tr(' 确认 · ', ' to confirm · ') + abilityText;
@@ -1514,7 +1611,8 @@ function makeTank(id, x, y, angle, color) {
 
     const slowFactor = t.slowTime > 0 || t.fractureSlowTime > 0 ? rearSlowSpeed : 1;
     const boostFactor = t.abilityTime > 0 ? tankTypes[t.type].boost || 1 : 1;
-    const step = t.moveSpeed * (1 - 0.3 * t.aimProgress) * slowFactor * boostFactor * dt * direction;
+    const terrainFactor = inRiver(t.x,t.y) ? riverSpeedScale : 1;
+    const step = t.moveSpeed * (1 - 0.3 * t.aimProgress) * slowFactor * boostFactor * terrainFactor * dt * direction;
 
     const oldX = t.x;
     const oldY = t.y;
@@ -1532,17 +1630,24 @@ function makeTank(id, x, y, angle, color) {
     const distance = Math.hypot(dx, dy);
     if (distance === 0) return;
 
+    let wetUntil = inRiver(oldX,oldY) ? wetTrackRange : t.wetTrackDistance;
     for (let offset = trackSpacing - t.trackDistance; offset <= distance; offset += trackSpacing) {
       const progress = offset / distance;
+      const x = oldX + dx * progress;
+      const y = oldY + dy * progress;
+      const water = inRiver(x,y);
+      if (water) wetUntil = offset+wetTrackRange;
       trackMarks.push({
-        x: oldX + dx * progress,
-        y: oldY + dy * progress,
+        x, y,
         angle: t.angle,
         direction,
+        surface: water ? 'water' : 'ground',
+        wetness: water ? 0 : clamp((wetUntil-offset)/wetTrackRange,0,1),
         slowed: t.slowTime > 0 || t.fractureSlowTime > 0,
         age: 0
       });
     }
+    t.wetTrackDistance = inRiver(t.x,t.y) ? wetTrackRange : Math.max(0,wetUntil-distance);
     t.trackDistance = (t.trackDistance + distance) % trackSpacing;
   }
 
@@ -1565,13 +1670,21 @@ function makeTank(id, x, y, angle, color) {
     return [
       ['burn', tank.slowTime, rearSlowDuration],
       ['repair', tank.repairTime, repairDuration],
-      ['vulnerable', tank.vulnerableTime, vulnerableDuration],
+      ['vulnerable', tank.vulnerableTime, tank.vulnerableTotal ?? vulnerableDuration],
       ['fractureSlow', tank.fractureSlowTime, fractureSlowDuration],
       ['reloadSupply', tank.ammoRegenTime, ammoRegenInterval],
+      ['fieldSupply', tank.fieldSupplyTime, fieldSupplyDuration],
+      ['spawnShield', tank.spawnShield, spawnShieldDuration],
+      ['openingLock', tank.openingLock, type.openingLock],
       [type.effect, tank.abilityTime, type.duration],
       ['cooldown', tank.abilityCooldown, type.cooldown],
       ['blocked', tank.abilityBlocked, 1.5]
     ].filter(([id, remaining]) => id && remaining > 0);
+  }
+
+  function updateWeatherDisplay() {
+    document.getElementById('battle-weather').textContent = weather === 'rain'
+      ? tr('🌧️ 雨天','🌧️ Rain') : tr('☀️ 晴天','☀️ Sunny');
   }
 
   function updateSupplyDisplay() {
@@ -1651,7 +1764,7 @@ function makeTank(id, x, y, angle, color) {
 
     const bx = t.x + Math.cos(shotAngle)*muzzle;
     const by = t.y + Math.sin(shotAngle)*muzzle;
-    const shellSpeed = 430 * (1 + 0.2*aim) * (precise ? 1.3 : 1);
+    const shellSpeed = 430 * (1 + 0.2*aim) * (tankTypes[t.type].shellSpeedScale ?? 1) * (precise ? 1.3 : 1);
 
     muzzleFlashes.push({ x: bx, y: by, angle: shotAngle, age: 0 });
     bullets.push({
@@ -1676,17 +1789,19 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function useAbility(tank) {
-    if (gameOver || !tank.alive || tank.abilityCooldown > 0) return;
-    if (tankTypes[tank.type].passive) return;
+    if (gameOver || !tank.alive || tank.abilityCooldown > 0 || tank.openingLock > 0) return;
     if (tank.type === 3 && (tank.hp >= tankMaxHP || tank.repairTime > 0)) return;
-    if (tank.type === 1 && !deploySandbag(tank)) {
+    const enemy = tanks[2-tank.id];
+    if (tank.type === 5 && (!enemy?.alive || enemy.spawnShield > 0)) return;
+    if ((tank.type === 1 && !deploySandbag(tank)) ||
+        (tank.type === 6 && !deployFieldSupply(tank))) {
       tank.abilityBlocked = 1.5;
       return;
     }
     const type = tankTypes[tank.type];
     tank.abilityBlocked = 0;
     tank.abilityCooldown = type.cooldown;
-    tank.abilityTime = type.duration;
+    tank.abilityTime = type.duration ?? 0;
     if (tank.type === 0) {
       const distance = smokeWallDepth/2+tankSize+6;
       smokeScreens.push({
@@ -1696,7 +1811,41 @@ function makeTank(id, x, y, angle, color) {
       });
     }
     if (tank.type === 3) beginRepair(tank, 30);
+    if (tank.type === 5) applyVulnerability(enemy, activeVulnerableDuration);
     if (tank.type === 7) launchMissiles(tank);
+  }
+
+  function deployFieldSupply(tank) {
+    const distance = tankSize*1.3;
+    const x = tank.x+Math.cos(tank.angle)*distance;
+    const y = tank.y+Math.sin(tank.angle)*distance;
+    if (collidesObstacle(x,y)) return false;
+    tank.supplyDrop = { x, y, radius: 12 };
+    playSound('ammo',x);
+    return true;
+  }
+
+  function updateFieldSupply(tank, dt) {
+    if (tank.fieldSupplyTime > 0) {
+      const before = fieldSupplyDuration-tank.fieldSupplyTime;
+      tank.fieldSupplyTime = tank.fieldSupplyTime <= dt+1e-9 ? 0 : tank.fieldSupplyTime-dt;
+      const after = fieldSupplyDuration-tank.fieldSupplyTime;
+      const restored = total => Math.floor(total*after/fieldSupplyDuration+1e-9) -
+        Math.floor(total*before/fieldSupplyDuration+1e-9);
+      tank.hp = Math.min(tankMaxHP,tank.hp+restored(fieldSupplyHp));
+      const ammo = Math.min(maxAmmo,tank.ammo+restored(fieldSupplyAmmo));
+      if (ammo !== tank.ammo) {
+        tank.ammo = ammo;
+        updateAmmoDisplay();
+      }
+    }
+    const pack = tank.supplyDrop;
+    if (pack && tank.fieldSupplyTime === 0 && (tank.hp < tankMaxHP || tank.ammo < maxAmmo) &&
+        Math.hypot(tank.x-pack.x,tank.y-pack.y) < tankSize*0.65+pack.radius) {
+      tank.fieldSupplyTime = fieldSupplyDuration;
+      tank.supplyDrop = null;
+      playSound('repair',tank.x);
+    }
   }
 
   function launchMissiles(tank) {
@@ -1739,9 +1888,12 @@ function makeTank(id, x, y, angle, color) {
     for (const tank of tanks) {
       tank.abilityTime = tank.abilityTime <= dt + 1e-9 ? 0 : tank.abilityTime - dt;
       tank.abilityCooldown = tank.abilityCooldown <= dt + 1e-9 ? 0 : tank.abilityCooldown - dt;
+      tank.openingLock = tank.openingLock <= dt + 1e-9 ? 0 : tank.openingLock - dt;
+      tank.spawnShield = tank.spawnShield <= dt + 1e-9 ? 0 : tank.spawnShield - dt;
       tank.abilityBlocked = Math.max(0, tank.abilityBlocked - dt);
       tank.vulnerableTime = tank.vulnerableTime <= dt + 1e-9 ? 0 : tank.vulnerableTime - dt;
       tank.fractureSlowTime = tank.fractureSlowTime <= dt + 1e-9 ? 0 : tank.fractureSlowTime - dt;
+      if (tank.type === 6) updateFieldSupply(tank,dt);
       if (tank.ammoRegenTime > 0) {
         tank.ammoRegenTime -= dt;
         if (tank.ammoRegenTime <= 1e-9) {
@@ -1825,9 +1977,21 @@ function makeTank(id, x, y, angle, color) {
     const recipient = tanks.find(t => t.alive && t.hp < tankMaxHP && t.repairTime === 0 &&
       Math.hypot(t.x-repairPack.x,t.y-repairPack.y) < tankSize*0.65 + repairPack.radius);
     if (recipient) {
-      beginRepair(recipient, repairPackAmount);
+      beginRepair(recipient, repairPackAmount + (tankTypes[recipient.type].repairKitBonus ?? 0));
       repairPack = null;
     }
+  }
+
+  function armorMultiplier(tank) {
+    const { armorReduction, armorChance } = tankTypes[tank.type];
+    if (!armorReduction || (armorChance != null && Math.random() >= armorChance)) return 1;
+    return 1-armorReduction;
+  }
+
+  function applyVulnerability(tank, duration) {
+    if (tank.vulnerableTime >= duration) return;
+    tank.vulnerableTime = duration;
+    tank.vulnerableTotal = duration;
   }
 
   function applyArmorHit(tank, bullet) {
@@ -1844,6 +2008,7 @@ function makeTank(id, x, y, angle, color) {
     }
     const x = sx + dx*entry;
     const y = sy + dy*entry;
+    if (tank.spawnShield > 0) return { x: tank.x + x, y: tank.y + y };
     const alignment = (x*Math.cos(tank.angle) + y*Math.sin(tank.angle)) / (Math.hypot(x,y) || 1);
     let damage = 30;
     if (alignment >= Math.SQRT1_2) damage = 50;
@@ -1852,9 +2017,9 @@ function makeTank(id, x, y, angle, color) {
       tank.slowTime = rearSlowDuration;
     }
     const multiplier = (bullet.damageScale ?? 1) * (tank.vulnerableTime > 0 ? 1.3 : 1);
-    tank.hp = Math.max(0, tank.hp - Math.round(damage*multiplier));
+    tank.hp = Math.max(0, tank.hp - Math.round(damage*multiplier*armorMultiplier(tank)));
     if (bullet.fracture && tank.hp > 0) {
-      tank.vulnerableTime = vulnerableDuration;
+      applyVulnerability(tank, vulnerableDuration);
       tank.fractureSlowTime = fractureSlowDuration;
     }
     return { x: tank.x + x, y: tank.y + y };
@@ -1999,9 +2164,9 @@ function makeTank(id, x, y, angle, color) {
       playSound('blast',x);
       if (hit.obstacle?.type === 'sandbag') obstacles.splice(obstacles.indexOf(hit.obstacle),1);
       const falloff = 1 - Math.hypot(target.x-x,target.y-y)/missileRadius;
-      if (!target.alive || falloff <= 0) continue;
+      if (!target.alive || target.spawnShield > 0 || falloff <= 0) continue;
       const multiplier = target.vulnerableTime > 0 ? 1.3 : 1;
-      const damage = Math.min(missileMaxDamage, Math.round(missileMaxDamage*falloff*multiplier));
+      const damage = Math.round(Math.min(missileMaxDamage, missileMaxDamage*falloff*multiplier)*armorMultiplier(target));
       target.hp = Math.max(0, target.hp-damage);
       if (target.hp === 0) {
         destroyTank(target,missile.owner);
@@ -2025,6 +2190,8 @@ function makeTank(id, x, y, angle, color) {
     target.repairTime = 0;
     target.vulnerableTime = 0;
     target.fractureSlowTime = 0;
+    target.fieldSupplyTime = 0;
+    target.supplyDrop = null;
     target.ammoRegenTime = 0;
     scores[attacker]++;
     scoreEls[attacker].textContent = String(scores[attacker]);
@@ -2099,7 +2266,8 @@ function makeTank(id, x, y, angle, color) {
     }
     for (let i = trackMarks.length - 1; i >= 0; i--) {
       trackMarks[i].age += dt;
-      if (trackMarks[i].age >= trackLifetime) trackMarks.splice(i, 1);
+      const lifetime = trackMarks[i].surface === 'water' ? wakeLifetime : trackLifetime;
+      if (trackMarks[i].age >= lifetime) trackMarks.splice(i, 1);
     }
 
     for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
@@ -2321,7 +2489,7 @@ function makeTank(id, x, y, angle, color) {
     if (!t.alive || t.aimProgress<=0) return;
 
     const start = tankSize*0.72;
-    const length = tankSize*10;
+    const length = tankSize*10 * (tankTypes[t.type].laserScale ?? 1);
     const progress = t.aimProgress;
 
     // 完全开镜时，两道激光重合。
@@ -2425,6 +2593,15 @@ function makeTank(id, x, y, angle, color) {
     const light = t.id === 1 ? '#9eeaff' : '#ffc4ae';
     ctx.save();
     ctx.translate(t.x, t.y);
+    if (t.spawnShield > 0) {
+      ctx.globalAlpha = Math.min(1,t.spawnShield*3)*0.68;
+      ctx.strokeStyle = '#a5e4ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0,0,23,lastTime/750,lastTime/750+Math.PI*1.62);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     ctx.rotate(t.angle);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.25;
@@ -2434,7 +2611,7 @@ function makeTank(id, x, y, angle, color) {
     drawTankHull(t, ctx);
     if (t.type === 4 && t.abilityTime > 0) disk(28, 0, 2.2, '#ffdc72');
     if (t.slowTime > 0 && !gameOver) drawRearFlame(t.id);
-    if (t.repairTime > 0) {
+    if (t.repairTime > 0 || t.fieldSupplyTime > 0) {
       const rise = (lastTime % 510) / 510;
       ctx.globalAlpha = 0.85*(1-rise);
       ctx.fillStyle = tankEffectColors.repair;
@@ -2502,6 +2679,16 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function drawArena(surface = ctx) {
+    if (surface === ctx && grassPatches) {
+      if (!battleGrassLayer) {
+        battleGrassLayer = document.createElement('canvas');
+        battleGrassLayer.width = W;
+        battleGrassLayer.height = H;
+        paintGrass(battleGrassLayer.getContext('2d'), grassPatches);
+      }
+      surface.drawImage(battleGrassLayer, 0, 0);
+      return;
+    }
     if (!grassLayer) {
       grassLayer = document.createElement('canvas');
       grassLayer.width = W;
@@ -2511,11 +2698,11 @@ function makeTank(id, x, y, angle, color) {
     surface.drawImage(grassLayer, 0, 0);
   }
 
-  function paintGrass(ctx) {
+  function paintGrass(ctx, patches = [[95, 87, 1], [740, 128, 1.3], [365, 362, 1.7], [735, 480, 1]]) {
     ctx.save();
     ctx.fillStyle = '#304c39';
     ctx.fillRect(0, 0, W, H);
-    for (const [x, y, scale] of [[95, 87, 1], [740, 128, 1.3], [365, 362, 1.7], [735, 480, 1]]) {
+    for (const [x, y, scale] of patches) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
@@ -2573,14 +2760,182 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
-  function drawAmmoPack(pack) {
+  function drawRivers(surface) {
+    surface.save();
+    surface.lineJoin = 'round';
+    for (const points of rivers) {
+      surface.beginPath();
+      points.forEach(([x,y], index) => {
+        if (index === 0) surface.moveTo(x,y);
+        else surface.lineTo(x,y);
+      });
+      for (const [width,color] of [[riverRadius*2+12,'#6b7651'], [riverRadius*2,'#477987'], [riverRadius*2-12,'#32677b']]) {
+        surface.lineWidth = width;
+        surface.strokeStyle = color;
+        surface.stroke();
+      }
+      drawRiverCurrent(surface,points);
+      if (weather === 'rain') drawRiverRain(surface, points);
+    }
+    surface.restore();
+  }
+
+  function riverPoint(points, position, offset) {
+    const segment = clamp(Math.floor(position),0,points.length-2);
+    const [x,y] = points[segment];
+    const [nx,ny] = points[segment+1];
+    const along = position-segment;
+    const length = Math.hypot(nx-x,ny-y);
+    return [x+(nx-x)*along-(ny-y)*offset/length, y+(ny-y)*along+(nx-x)*offset/length];
+  }
+
+  function drawRiverCurrent(surface, points) {
+    surface.save();
+    surface.lineCap = 'round';
+    const segments = points.length-1;
+    const time = lastTime/1000;
+    for (let i = 0; i < 45; i++) {
+      const foam = i >= 24;
+      const phase = (i*0.61803399+time*(foam ? 0.016 : 0.023))%1;
+      const position = 0.35+phase*(segments-0.85);
+      const offset = foam ? (i%2 ? 1 : -1)*(22+i%4) : Math.sin(i*2.4)*17;
+      const length = foam ? 0.09+i%3*0.035 : 0.22+i%5*0.045;
+      const fade = Math.min(1,phase*15,(1-phase)*15);
+      surface.globalAlpha = fade*(foam ? 0.18+0.12*Math.sin(time*1.7+i)**2 : 0.22);
+      surface.lineWidth = foam ? 1.2 : 0.9;
+      surface.strokeStyle = foam ? '#d6e6d9' : '#a6d4d9';
+      surface.beginPath();
+      surface.moveTo(...riverPoint(points,position,offset));
+      surface.quadraticCurveTo(...riverPoint(points,position+length/2,offset-0.9),
+        ...riverPoint(points,position+length,offset));
+      surface.stroke();
+    }
+    surface.restore();
+  }
+
+  function drawRiverRain(surface, points) {
+    surface.save();
+    surface.lineCap = 'round';
+    const time = lastTime/1000;
+    for (let i = 0; i < 32; i++) {
+      const period = 0.76 + (i%7)*0.09;
+      const clock = time+i*0.173;
+      const cycle = Math.floor(clock/period);
+      const age = clock-cycle*period;
+      const lifetime = 0.58 + (i%4)*0.08;
+      if (age >= lifetime) continue;
+
+      const seed = i + cycle*37 + points[0][0]*0.19 + points[0][1]*0.73;
+      const sample = Math.sin(seed*12.9898)*43758.5453;
+      const position = 1 + (sample-Math.floor(sample))*(points.length-3);
+      const segment = Math.floor(position);
+      const [x,y] = points[segment];
+      const [nx,ny] = points[segment+1];
+      const along = position-segment;
+      const offset = Math.cos(seed*2.39996)*15;
+      const angle = Math.atan2(ny-y,nx-x);
+      const rx = x+(nx-x)*along-Math.sin(angle)*offset;
+      const ry = y+(ny-y)*along+Math.cos(angle)*offset;
+      const progress = age/lifetime;
+      const fade = (1-progress)**1.6;
+      const radius = 1.3 + progress*(7+i%5);
+
+      surface.lineWidth = 1;
+      surface.globalAlpha = fade*0.43;
+      surface.strokeStyle = '#a6c9d3';
+      surface.beginPath();
+      surface.ellipse(rx,ry,radius,radius*0.83,0,0,Math.PI*2);
+      surface.stroke();
+
+      if (age > 0.12 && i%3 !== 0) {
+        const innerRadius = radius*0.64;
+        surface.globalAlpha = fade*0.30;
+        surface.strokeStyle = '#d0e7e8';
+        surface.beginPath();
+        surface.ellipse(rx,ry,innerRadius,innerRadius*0.83,0,Math.PI,Math.PI*1.94);
+        surface.stroke();
+      }
+
+      if (age < 0.11 && i%3 === 0) {
+        const spray = age/0.11;
+        surface.globalAlpha = (1-spray)*0.69;
+        surface.fillStyle = '#dceef1';
+        surface.beginPath();
+        surface.arc(rx,ry,1.25,0,Math.PI*2);
+        surface.fill();
+        surface.beginPath();
+        surface.moveTo(rx-1,ry-0.5);
+        surface.lineTo(rx-2-spray*3,ry-2-spray*3);
+        surface.moveTo(rx+1,ry-1);
+        surface.lineTo(rx+2+spray*3,ry-3-spray*3);
+        surface.stroke();
+      }
+    }
+    surface.restore();
+  }
+
+  function drawGrassRain() {
+    if (weather !== 'rain') return;
+    ctx.save();
+    ctx.strokeStyle = '#c3d7c1';
+    ctx.fillStyle = '#d2e0ce';
+    ctx.lineWidth = 0.85;
+    const time = lastTime/1000;
+    for (let i = 0; i < 105; i++) {
+      const clock = time+i*0.137;
+      const period = 1.05+(i%7)*0.1;
+      const cycle = Math.floor(clock/period);
+      const progress = (clock-cycle*period)/0.47;
+      if (progress >= 1) continue;
+      const x = 6+((i*181+cycle*241+i*cycle*13)%(W-12));
+      const y = 6+((i*139+cycle*163+i*cycle*17)%(H-12));
+      if (inRiver(x,y)) continue;
+
+      const radius = 1+progress*3.5;
+      ctx.globalAlpha = (1-progress)**2*0.26;
+      ctx.beginPath();
+      ctx.ellipse(x,y,radius,radius*0.72,0,Math.PI*0.1,Math.PI*1.8);
+      ctx.stroke();
+      if (progress < 0.16) ctx.fillRect(x,y-0.5,1.2,1);
+    }
+    ctx.restore();
+  }
+
+  function drawRain() {
+    if (weather !== 'rain') return;
+    ctx.save();
+    ctx.fillStyle = '#23445a2e';
+    ctx.fillRect(0,0,W,H);
+    const time = lastTime/1000;
+    ctx.lineCap = 'round';
+    const layers = [
+      { count: 99, speed: 450, length: 9, width: 0.7, color: '#a9c9da44' },
+      { count: 29, speed: 710, length: 17, width: 0.95, color: '#d6e7f16b' }
+    ];
+    for (const { count,speed,length,width,color } of layers) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const fall = time*(speed+i%5*28);
+        const x = (i*179 + (i%7)*41 + fall*0.24)%(W+40)-20;
+        const y = (i*137 + (i%11)*37 + speed + fall)%(H+40)-20;
+        ctx.moveTo(x,y);
+        ctx.lineTo(x+length*0.24,y+length+i%5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawAmmoPack(pack, fieldSupply = false) {
     const wave = Math.sin(lastTime / 270);
     ctx.save();
     ctx.translate(pack.x, pack.y);
     ctx.globalAlpha = 0.28 + wave * 0.09;
-    disk(0, 0, 24 + wave * 2, '#ffe58b');
+    disk(0, 0, 24 + wave * 2, fieldSupply ? '#87e7bd' : '#ffe58b');
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#ffdf8199';
+    ctx.strokeStyle = fieldSupply ? '#92ebc599' : '#ffdf8199';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, 21 + wave, 0, Math.PI * 2);
@@ -2589,8 +2944,16 @@ function makeTank(id, x, y, angle, color) {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2;
     shape([[-12,-10], [12,-10], [16,-6], [16,8], [12,12],
-      [-12,12], [-16,8], [-16,-6]], '#3b3025', '#182724');
-    shape([[-12,-10], [12,-10], [16,-6], [12,-3], [-12,-3], [-16,-6]], '#ffe29a');
+      [-12,12], [-16,8], [-16,-6]], fieldSupply ? '#294d40' : '#3b3025', '#182724');
+    shape([[-12,-10], [12,-10], [16,-6], [12,-3], [-12,-3], [-16,-6]],
+      fieldSupply ? '#acf0cc' : '#ffe29a');
+    if (fieldSupply) {
+      ctx.fillStyle = '#c4f6da';
+      ctx.fillRect(-6,1,12,3);
+      ctx.fillRect(-1.5,-3,3,11);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = '#d39d46';
     ctx.fillRect(-13, -2, 26, 10);
     for (const x of [-7, 0, 7]) {
@@ -2663,14 +3026,88 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
+  function drawWaterTracks() {
+    if (!trackMarks.some(mark => mark.surface === 'water')) return;
+    ctx.save();
+    ctx.beginPath();
+    for (const points of rivers) {
+      const banks = points.map(([x,y], i) => {
+        const [ax,ay] = points[Math.max(0,i-1)];
+        const [bx,by] = points[Math.min(points.length-1,i+1)];
+        const angle = Math.atan2(by-ay,bx-ax);
+        return [x,y,-Math.sin(angle)*riverRadius,Math.cos(angle)*riverRadius];
+      });
+      banks.forEach(([x,y,dx,dy], i) => {
+        if (i === 0) ctx.moveTo(x+dx,y+dy);
+        else ctx.lineTo(x+dx,y+dy);
+      });
+      for (let i = banks.length-1; i >= 0; i--) {
+        const [x,y,dx,dy] = banks[i];
+        ctx.lineTo(x-dx,y-dy);
+      }
+      ctx.closePath();
+    }
+    ctx.clip();
+    for (const mark of trackMarks) {
+      if (mark.surface === 'water') drawWaterTrack(mark);
+    }
+    ctx.restore();
+  }
+
+  function drawWaterTrack(mark) {
+    const progress = mark.age/wakeLifetime;
+    const fade = (1-progress)**2;
+    const trail = 7+progress*17;
+    const spread = 12+progress*11;
+    ctx.save();
+    ctx.translate(mark.x,mark.y);
+    ctx.rotate(mark.angle+(mark.direction < 0 ? Math.PI : 0));
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#b6dce5';
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.46*fade;
+    ctx.beginPath();
+    ctx.moveTo(-trail-9,-spread);
+    ctx.quadraticCurveTo(-trail-3,-spread*0.42,-trail,0);
+    ctx.quadraticCurveTo(-trail-3,spread*0.42,-trail-9,spread);
+    ctx.stroke();
+
+    ctx.strokeStyle = mark.slowed ? '#81c9ff' : '#cae4e8';
+    ctx.globalAlpha = 0.37*fade;
+    ctx.beginPath();
+    for (const side of [-1,1]) {
+      ctx.moveTo(-6,side*11);
+      ctx.quadraticCurveTo(-trail,side*12,-trail-8,side*spread);
+    }
+    ctx.stroke();
+
+    if (progress < 0.42) {
+      const spray = progress/0.42;
+      ctx.globalAlpha = 0.60*(1-spray);
+      for (const side of [-1,1]) {
+        disk(1-8*spray,side*(12+5*spray),1.25,'#d4edf1');
+        disk(-6-8*spray,side*(14+7*spray),0.8,'#c2e2eb');
+      }
+    }
+    ctx.restore();
+  }
+
   function drawTrackMark(mark) {
     ctx.save();
     ctx.translate(mark.x, mark.y);
     ctx.rotate(mark.angle);
-    ctx.globalAlpha = 0.3 * (1 - mark.age / trackLifetime);
-    ctx.fillStyle = '#172c22';
+    const fade = 1-mark.age/trackLifetime;
+    const wetness = mark.wetness ?? 0;
+    ctx.globalAlpha = (0.30 + wetness*0.27)*fade;
+    ctx.fillStyle = wetness > 0 ? '#112d2b' : '#172c22';
     ctx.fillRect(-2, -14, 4, 4);
     ctx.fillRect(-2, 10, 4, 4);
+    if (wetness > 0) {
+      ctx.fillStyle = '#9cc0b0';
+      ctx.globalAlpha = wetness*0.23*fade;
+      ctx.fillRect(-1.5,-13,3,0.8);
+      ctx.fillRect(-1.5,11,3,0.8);
+    }
 
     if (mark.slowed && mark.age < slowTrailLifetime) {
       const fade = 1 - mark.age/slowTrailLifetime;
@@ -2686,9 +3123,9 @@ function makeTank(id, x, y, angle, color) {
       for (const y of [-12, 12]) ctx.fillRect(x+2, y, length-4, 1);
     }
 
-    if (mark.age < dustLifetime) {
+    if (wetness < 0.45 && mark.age < dustLifetime) {
       const progress = mark.age / dustLifetime;
-      ctx.globalAlpha = 0.2 * (1 - progress);
+      ctx.globalAlpha = 0.2 * (1 - progress) * (1-wetness*2);
       const x = -mark.direction * (9 + progress * 10);
       const y = 11 + progress * 4;
       const radius = 1.8 + progress * 3.4;
@@ -2929,10 +3366,18 @@ function makeTank(id, x, y, angle, color) {
 
   function draw() {
     drawArena();
-    trackMarks.forEach(drawTrackMark);
+    drawRivers(ctx);
+    drawGrassRain();
+    drawWaterTracks();
+    for (const mark of trackMarks) {
+      if (mark.surface !== 'water') drawTrackMark(mark);
+    }
     obstacles.forEach(cover => drawObstacle(cover));
     if (ammoPack) drawAmmoPack(ammoPack);
     if (repairPack) drawRepairPack(repairPack);
+    for (const tank of tanks) {
+      if (tank.supplyDrop) drawAmmoPack(tank.supplyDrop,true);
+    }
 
     smokeScreens.forEach(drawSmokeScreen);
     const visibleTanks = tanks.filter(tank => tank.alive && !insideSmoke(tank));
@@ -2978,6 +3423,7 @@ function makeTank(id, x, y, angle, color) {
 
     hitEffects.forEach(drawTankImpact);
     if (tankExplosion) drawTankExplosion(tankExplosion);
+    drawRain();
 
     bullets.forEach(b => {
       const core=b.owner===1?'#dff4ff':'#ffe5e5';
@@ -3150,7 +3596,6 @@ function makeTank(id, x, y, angle, color) {
   document.getElementById('menu-editor').addEventListener('click',openEditor);
   setUpEditor();
   document.getElementById('restart').addEventListener('click', openSelection);
-
   document.getElementById('menu-lan').addEventListener('click',openToyLobby);
   document.getElementById('toy-create').addEventListener('click',() => joinLan(''));
   document.getElementById('toy-join-form').addEventListener('submit',event => {

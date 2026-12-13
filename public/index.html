@@ -42,6 +42,9 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
   background: #141d27; color: #fff; font: inherit; letter-spacing: 0.12em;
 }
 #toy-copy-status { min-height: 1em; margin: 4px 0 8px; }
+.bandwidth-status { display: grid; gap: 5px; margin: 12px 0 16px; color: #c8e2ef; font-size: 13px; }
+.bandwidth-status meter { width: min(100%, 270px); height: 12px; }
+.bandwidth-status small { color: #aabcc6; }
 .selection-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .selection-players article { background: #17242d; border: 1px solid #495d68; border-radius: 8px; padding: 10px; }
 .selection-players h3 { margin: 0 0 8px; font-size: 16px; }
@@ -147,6 +150,11 @@ button[data-icon]::before {
 <section class="menu" id="lan-screen" hidden>
   <h2 id="lan-title">在线联机</h2>
   <p id="lan-status" role="status"></p>
+  <div class="bandwidth-status">
+    <span id="bandwidth-label" role="status">📊 本月服务器剩余流量</span>
+    <meter id="bandwidth-meter" aria-labelledby="bandwidth-label" min="0" max="1" value="0" hidden></meter>
+    <small id="bandwidth-note" hidden></small>
+  </div>
   <div id="toy-room-actions">
     <button id="toy-create" type="button" data-icon="➕">创建房间</button>
     <form id="toy-join-form">
@@ -352,6 +360,7 @@ button[data-icon]::before {
   let screen = 'home';
   let pendingBinding = null;
   let lan = null;
+  let bandwidthReading;
   const lanFrameInterval = 1000 / 6;
   const turnRate = 2.8;
 
@@ -1323,6 +1332,7 @@ function makeTank(id, x, y, angle, color) {
     }));
     if (screen === 'controls') renderBindings();
     if (screen === 'settings') renderMouseModeSetting();
+    if (screen === 'lan') renderBandwidth();
     if (screen === 'selection') renderSelection();
     if (screen === 'editor') renderEditorPalette();
   }
@@ -1413,6 +1423,52 @@ function makeTank(id, x, y, angle, color) {
         'One player creates a room. The other opens this Toy and enters its code.')
       : tr('联机服务器尚未配置，暂时可以玩同键盘模式。',
         'Online service is not configured yet. Shared-keyboard play is available.');
+    loadBandwidth();
+  }
+
+  async function loadBandwidth() {
+    bandwidthReading = undefined;
+    renderBandwidth();
+    try {
+      const endpoint = toyApiPath('/api/bandwidth');
+      if (!endpoint) throw new Error('No service');
+      const response = await fetch(endpoint,{ signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('No bandwidth data');
+      const data = await response.json();
+      bandwidthReading = Number.isFinite(data.remainingBytes) && data.remainingBytes >= 0 &&
+        Number.isFinite(data.limitBytes) && data.limitBytes > 0 &&
+        Number.isFinite(Date.parse(data.checkedAt)) ? data : null;
+    } catch {
+      bandwidthReading = null;
+    }
+    renderBandwidth();
+  }
+
+  function renderBandwidth() {
+    const label = document.getElementById('bandwidth-label');
+    const meter = document.getElementById('bandwidth-meter');
+    const note = document.getElementById('bandwidth-note');
+    meter.hidden = note.hidden = !bandwidthReading;
+    const title = tr('📊 本月服务器剩余流量','📊 Monthly server bandwidth left');
+    if (!bandwidthReading) {
+      label.textContent = title+(bandwidthReading === null
+        ? tr(' · 暂不可用',' · Unavailable') : tr(' · 查询中…',' · Checking…'));
+      return;
+    }
+    const { remainingBytes,limitBytes,checkedAt,snapshot } = bandwidthReading;
+    const number = new Intl.NumberFormat(language === 'zh' ? 'zh-CN' : 'en',{ maximumFractionDigits: 2 });
+    const gb = bytes => number.format(bytes/1_000_000_000) + ' GB';
+    const remaining = remainingBytes > 0 && remainingBytes < 10_000_000
+      ? number.format(remainingBytes/1_000_000) + ' MB' : gb(remainingBytes);
+    label.textContent = title + ' · ≈ ' + remaining + ' / ' + gb(limitBytes);
+    meter.max = limitBytes;
+    meter.value = Math.min(limitBytes,remainingBytes);
+    const date = new Date(checkedAt).toLocaleString(language === 'zh' ? 'zh-CN' : 'en',{
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    note.textContent = (snapshot ? tr('历史快照，读取于 ', 'Saved snapshot, checked ') :
+      tr('上次查询 ', 'Last checked ')) + date +
+      tr(' · 合计两台 Render 服务的用量，指标有延迟。', ' · Combines both Render services. Metrics may be delayed.');
   }
 
   function roomUnavailable(status, code) {

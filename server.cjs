@@ -9,6 +9,15 @@ const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const rooms = new Map();
 const players = new Map();
 const maxRooms = 128;
+// Render Hobby bandwidth is shared by the two game services.
+const renderGameServices = ['srv-dceru8dg1s2s738h8tfg','srv-dcerm9q9lscs73eqv5q0'];
+const outboundAllowance = 5_000_000_000;
+const metricsKey = process.env.TANK_RENDER_METRICS_KEY;
+let bandwidthSnapshot = {
+  month: '2026-12', checkedAt: '2026-12-13T14:22:33Z', usedBytes: 50_477_272
+};
+let nextMetricsCheck = 0;
+let metricsRequest;
 const allowedOrigins = new Set((process.env.TOY_ALLOWED_ORIGINS ||
   'https://www.bilibili.com,https://www.bilibilitoy.com').split(',').map(value => value.trim()).filter(Boolean));
 const files = new Map([
@@ -23,6 +32,62 @@ const files = new Map([
 function json(response,status,value) {
   response.writeHead(status,{ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   response.end(JSON.stringify(value));
+}
+
+async function readBandwidth(startTime, endTime) {
+  const queries = renderGameServices.map(async resource => {
+    const url = new URL('https://api.render.com/v1/metrics/bandwidth');
+    url.search = new URLSearchParams({ resource, startTime, endTime });
+    const response = await fetch(url,{
+      headers: { Authorization: 'Bearer '+metricsKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(3500),
+      redirect: 'error'
+    });
+    if (!response.ok) throw new Error('Render metrics unavailable');
+    const series = await response.json();
+    if (!Array.isArray(series)) throw new Error('Invalid Render metrics');
+    const unitBytes = { b: 1, bytes: 1, kb: 1000, mb: 1_000_000, gb: 1_000_000_000 };
+    let bytes = 0;
+    let points = 0;
+    for (const { unit,values } of series) {
+      const key = String(unit).toLowerCase();
+      const multiplier = Object.hasOwn(unitBytes,key) ? unitBytes[key] : 0;
+      if (!multiplier || !Array.isArray(values)) throw new Error('Invalid bandwidth series');
+      for (const { value } of values) {
+        if (!Number.isFinite(value) || value < 0) throw new Error('Invalid bandwidth value');
+        bytes += value*multiplier;
+        points++;
+      }
+    }
+    return { bytes, points };
+  });
+  const results = await Promise.all(queries);
+  if (!results.some(result => result.points > 0)) throw new Error('No Render bandwidth data');
+  return Math.round(results.reduce((sum,result) => sum+result.bytes,0));
+}
+
+async function bandwidthStatus() {
+  const now = new Date();
+  const checkedAt = now.toISOString();
+  const month = checkedAt.slice(0,7);
+  if (metricsKey && !metricsRequest && now.getTime() >= nextMetricsCheck) {
+    const startTime = month+'-01T00:00:00Z';
+    nextMetricsCheck = now.getTime()+60_000;
+    metricsRequest = readBandwidth(startTime,checkedAt).then(usedBytes => {
+      bandwidthSnapshot = { month, checkedAt, usedBytes, refreshed: true };
+      nextMetricsCheck = now.getTime()+15*60_000;
+    }).catch(() => {}).finally(() => { metricsRequest = undefined; });
+  }
+  await metricsRequest;
+  if (bandwidthSnapshot.month !== month) {
+    return { limitBytes: outboundAllowance, remainingBytes: null, checkedAt: null };
+  }
+  return {
+    limitBytes: outboundAllowance,
+    remainingBytes: Math.max(0,outboundAllowance-bandwidthSnapshot.usedBytes),
+    checkedAt: bandwidthSnapshot.checkedAt,
+    snapshot: !bandwidthSnapshot.refreshed
+  };
 }
 
 function allowOrigin(request,response) {
@@ -189,7 +254,7 @@ const server = http.createServer((request,response) => {
     });
     return response.end(body);
   }
-  if (!['/api/join','/api/relay','/api/events'].includes(pathname)) return json(response,404,{ error: 'not-found' });
+  if (!['/api/join','/api/relay','/api/events','/api/bandwidth'].includes(pathname)) return json(response,404,{ error: 'not-found' });
   if (!allowOrigin(request,response)) return json(response,403,{ error: 'origin' });
   if (request.method === 'OPTIONS') {
     response.writeHead(204,{
@@ -207,6 +272,9 @@ const server = http.createServer((request,response) => {
   }
   if (request.method === 'GET' && pathname === '/api/events') {
     return connectEvents(response,route.searchParams.get('token'));
+  }
+  if (request.method === 'GET' && pathname === '/api/bandwidth') {
+    return bandwidthStatus().then(status => json(response,200,status));
   }
   json(response,405,{ error: 'method' });
 });

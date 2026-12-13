@@ -1423,7 +1423,7 @@ function makeTank(id, x, y, angle, color) {
         'One player creates a room. The other opens this Toy and enters its code.')
       : tr('联机服务器尚未配置，暂时可以玩同键盘模式。',
         'Online service is not configured yet. Shared-keyboard play is available.');
-    loadBandwidth();
+    renderBandwidth();
   }
 
   async function loadBandwidth() {
@@ -3824,6 +3824,7 @@ function makeTank(id, x, y, angle, color) {
 
   applyLanguage();
   showScreen('home');
+  loadBandwidth();
   requestAnimationFrame(loop);
 
 })();

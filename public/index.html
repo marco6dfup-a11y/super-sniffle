@@ -49,6 +49,15 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
 .selection-players article { background: #17242d; border: 1px solid #495d68; border-radius: 8px; padding: 10px; }
 .selection-players h3 { margin: 0 0 8px; font-size: 16px; }
 .selection-players p { margin: 6px 0; font-size: 13px; white-space: pre-line; }
+.selection-players .selection-role {
+  width: fit-content; max-width: 100%; padding: 2px 7px; border-radius: 3px;
+  background: var(--role-color); color: #191e25; font-weight: 700;
+}
+.selection-role[data-role="assault"] { --role-color: #ff6975; }
+.selection-role[data-role="control"] { --role-color: #c29cff; }
+.selection-role[data-role="support"] { --role-color: #69d9a5; }
+.selection-role[data-role="firepower"] { --role-color: #ffb36d; }
+.selection-role[data-role="recon"] { --role-color: #6adae7; }
 .selection-players canvas { width: 100%; border: 1px solid #41525e; border-radius: 6px; box-shadow: none; background: #21323a; }
 .selection-players [data-ready="true"] { color: #a5f5d4; }
 #selection-back { margin-top: 12px; }
@@ -116,6 +125,7 @@ button[data-icon]::before {
 .effect-tile[data-effect="precision"] { --effect-bg: #5c441b; --effect-color: #ffe7a0; }
 .effect-tile[data-effect="vulnerable"] { --effect-bg: #52306c; --effect-color: #f3d5ff; }
 .effect-tile[data-effect="fractureSlow"] { --effect-bg: #234269; --effect-color: #bfe2ff; }
+.effect-tile[data-effect="recon"] { --effect-bg: #174d51; --effect-color: #b6fff3; }
 .effect-tile[data-effect="reloadSupply"] { --effect-bg: #513d24; --effect-color: #ffe1a2; }
 .effect-tile[data-effect="fieldSupply"] { --effect-bg: #234b40; --effect-color: #b2f2d3; }
 .effect-tile[data-effect="spawnShield"] { --effect-bg: #20475f; --effect-color: #c2edff; }
@@ -250,8 +260,8 @@ button[data-icon]::before {
   <h2 id="selection-title">选择坦克</h2>
   <p id="selection-instructions">两位玩家都确认后开始。</p>
   <div class="selection-players">
-    <article><h3 id="selection-name-1"></h3><canvas id="selection-icon-1" width="224" height="96" aria-hidden="true"></canvas><p id="selection-info-1"></p><p id="selection-keys-1"></p><p id="selection-ready-1"></p></article>
-    <article><h3 id="selection-name-2"></h3><canvas id="selection-icon-2" width="224" height="96" aria-hidden="true"></canvas><p id="selection-info-2"></p><p id="selection-keys-2"></p><p id="selection-ready-2"></p></article>
+    <article><h3 id="selection-name-1"></h3><canvas id="selection-icon-1" width="224" height="96" aria-hidden="true"></canvas><p class="selection-role" id="selection-role-1"></p><p id="selection-info-1"></p><p id="selection-keys-1"></p><p id="selection-ready-1"></p></article>
+    <article><h3 id="selection-name-2"></h3><canvas id="selection-icon-2" width="224" height="96" aria-hidden="true"></canvas><p class="selection-role" id="selection-role-2"></p><p id="selection-info-2"></p><p id="selection-keys-2"></p><p id="selection-ready-2"></p></article>
   </div>
   <button id="selection-back" type="button" data-icon="↩️">返回主菜单</button>
 </section>
@@ -317,9 +327,11 @@ button[data-icon]::before {
     { name: ['重型坦克','Heavy'], speed: 1, armorReduction: 0.20, cooldown: 30, duration: 0,
       trait: ['重装甲：受到的伤害降低 20%。','Heavy armor: takes 20% less damage.'],
       detail: ['在车头前放置挡一发敌方炮弹的沙袋，冷却 30 秒。','Deploy cover that blocks one enemy shell. 30 s cooldown.'] },
-    { name: ['侦察坦克','Scout'], speed: 1.10, boost: 1.15, cooldown: 16, duration: 3, effect: 'boost',
-      trait: ['轻型底盘：基础移速提高 10%。','Light chassis: moves 10% faster.'],
-      detail: ['冲刺持续 3 秒，期间移速再提高 15%。冷却 16 秒。','Boost adds 15% speed for 3 s. 16 s cooldown.'] },
+    { name: ['侦察坦克','Scout'], speed: 1, cooldown: 30,
+      trait: ['炮弹飞行中朝敌方转向，越近转得越快。最大偏转 10°，目标被侦察标记时提高到 30°。',
+        'Shells steer faster at close range. They can turn up to 10° from launch, or 30° while the enemy is marked.'],
+      detail: ['发射追踪飞弹，必定穿过前两个掩体，之后穿透概率是普通炮弹的两倍。被挡或撞击时扫描半径四个车身，标记敌方（含烟内）并使其减速 30%，持续 5 秒。冷却 30 秒。',
+        'Launches a homing recon missile that always pierces its first two covers, then has double the shell penetration chance. Blockage or impact scans within four tank widths, revealing and slowing the enemy by 30% for 5 s, including in smoke. Cooldown: 30 s.'] },
     { name: ['维修坦克','Repair'], speed: 1, repairKitBonus: 10, cooldown: 28, duration: 0,
       trait: ['高效维修：维修包额外恢复 10 点血量。','Efficient repair: kits restore 10 extra HP.'],
       detail: ['受损时可在 2 秒内修复自身 30 点血量，冷却 28 秒。','When damaged, restores 30 HP over 2 s. 28 s cooldown.'] },
@@ -340,8 +352,16 @@ button[data-icon]::before {
     { name: ['导弹坦克','Missile'], speed: 1, reloadScale: 0.92, cooldown: 30, duration: 0,
       trait: ['辅助装填：主炮装填时间缩短 8%。','Assisted loading: the main gun reloads in 8% less time.'],
       detail: ['直射 1～2 枚导弹，撞敌方坦克、掩体或场地边界引爆。半径 3 个车身宽，每枚对敌方最多造成 35 点伤害。冷却 30 秒。',
-        'Fires 1–2 straight missiles. They detonate on enemy tanks, cover, or the arena edge. Each deals up to 35 damage within three tank widths. 30 s cooldown.'] }
+        'Fires 1–2 straight missiles. They detonate on enemy tanks, cover, or the arena edge. Each deals up to 35 damage within three tank widths. 30 s cooldown.'] },
+    { name: ['轻型坦克','Light'], speed: 1.10, boost: 1.15, cooldown: 16, duration: 3, effect: 'boost',
+      trait: ['轻型底盘：基础移速提高 10%。','Light chassis: moves 10% faster.'],
+      detail: ['冲刺持续 3 秒，期间移速再提高 15%。冷却 16 秒。','Boost adds 15% speed for 3 s. 16 s cooldown.'] }
   ];
+  const tankRoles = ['control','assault','recon','support','firepower','control','support','firepower','assault'];
+  const roleNames = {
+    control: ['控场','Control'], assault: ['突击','Assault'], recon: ['侦察','Recon'],
+    support: ['支援','Support'], firepower: ['火力','Firepower']
+  };
   const effectLabels = {
     burn: ['🔥 着火减速','🔥 Burning / slowed'],
     repair: ['🔧 维修中','🔧 Repairing'],
@@ -350,6 +370,7 @@ button[data-icon]::before {
     precision: ['🎯 精确射击','🎯 Precision'],
     vulnerable: ['💥 易伤 +30%','💥 Vulnerable +30%'],
     fractureSlow: ['🐌 碎裂减速','🐌 Shatter slow'],
+    recon: ['🛰️ 侦察标记 · 减速 30%','🛰️ Revealed · 30% slow'],
     reloadSupply: ['📦 自动补弹','📦 Ammo refill'],
     fieldSupply: ['📦 补给中','📦 Resupplying'],
     spawnShield: ['🛡️ 开局无敌','🛡️ Spawn protection'],
@@ -403,10 +424,17 @@ button[data-icon]::before {
   const ammoRegenInterval = 7;
   const missileSpeed = 462;
   const missileRadius = tankSize*3;
+  const reconRadius = tankSize*4;
+  const reconGuaranteedCovers = 2;
+  const reconDuration = 5;
+  const reconSpeedScale = 0.7;
   const missileBlastDuration = 0.55;
   const missileTrailDuration = 0.58;
   const missileMaxDamage = 35;
   const bulletRadius = 4;
+  const scoutShellTurnLimit = 10*Math.PI/180;
+  const markedShellTurnLimit = 30*Math.PI/180;
+  const scoutShellTurnRate = 30*Math.PI/180;
   const obstacles = [];
   const bullets = [];
   const missiles = [];
@@ -548,6 +576,7 @@ function makeTank(id, x, y, angle, color) {
     vulnerableTime: 0,
     vulnerableTotal: vulnerableDuration,
     fractureSlowTime: 0,
+    reconTime: 0,
     smokeDelay: 0,
     abilityTime: 0,
     abilityCooldown: 0,
@@ -1637,7 +1666,7 @@ function makeTank(id, x, y, angle, color) {
     const actions = document.getElementById('toy-room-actions');
     actions.hidden = true;
     const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve(),
-      syncEpoch: 0, lastFrame: null, reconnecting: false,
+      syncEpoch: 0, lastFrame: null, reconnecting: false, nextPulse: 0,
       aimPoints: [null,null], displayHeadings: [undefined,undefined], trackPositions: [null,null],
       nextAim: 0, pendingAim: null, lastAim: null };
     lan = session;
@@ -1836,6 +1865,14 @@ function makeTank(id, x, y, angle, color) {
     relayLan(session,'aim-point',point).finally(() => { session.sendingAim = false; });
   }
 
+  function sendPresencePulse(timestamp) {
+    if (!lan?.token || timestamp < lan.nextPulse || lan.sendingPulse) return;
+    const session = lan;
+    session.nextPulse = timestamp+3_000;
+    session.sendingPulse = true;
+    relayLan(session,'pulse').finally(() => { session.sendingPulse = false; });
+  }
+
   function sendLanFrame(timestamp) {
     const session = lan;
     if (!session?.ready || session.seat !== 0 || session.sending ||
@@ -1927,8 +1964,12 @@ function makeTank(id, x, y, angle, color) {
       surface.restore();
       const trait = tr('被动 · ', 'Passive · ') + tr(...tankTypes[type].trait);
       const detail = tankTypes[type].detail;
+      const role = document.getElementById('selection-role-'+id);
+      role.dataset.role = tankRoles[type];
+      role.textContent = tr(...roleNames[tankRoles[type]]);
+      role.setAttribute('aria-label',tr('定位 · ', 'Role · ') + role.textContent);
       document.getElementById('selection-info-'+id).textContent =
-        detail ? trait + '\n' + tr('主动 · ', 'Active · ') + tr(...detail) : trait;
+        trait + (detail ? '\n' + tr('主动 · ', 'Active · ') + tr(...detail) : '');
       const abilityText = keyLabel(keys[6]) + tr(' 技能', ' ability');
       document.getElementById('selection-keys-'+id).textContent =
         keyLabel(keys[2]) + ' / ' + keyLabel(keys[3]) + tr(' 切换 · ', ' to choose · ') +
@@ -1973,7 +2014,8 @@ function makeTank(id, x, y, angle, color) {
 
     if (!direction) return;
 
-    const slowFactor = t.slowTime > 0 || t.fractureSlowTime > 0 ? rearSlowSpeed : 1;
+    const slowFactor = Math.min(t.slowTime > 0 || t.fractureSlowTime > 0 ? rearSlowSpeed : 1,
+      t.reconTime > 0 ? reconSpeedScale : 1);
     const boostFactor = t.abilityTime > 0 ? tankTypes[t.type].boost || 1 : 1;
     const terrainFactor = inRiver(t.x,t.y) ? riverSpeedScale : 1;
     const step = t.moveSpeed * (1 - 0.3 * t.aimProgress) * slowFactor * boostFactor * terrainFactor * dt * direction;
@@ -2058,6 +2100,7 @@ function makeTank(id, x, y, angle, color) {
       ['repair', tank.repairTime, repairDuration],
       ['vulnerable', tank.vulnerableTime, tank.vulnerableTotal ?? vulnerableDuration],
       ['fractureSlow', tank.fractureSlowTime, fractureSlowDuration],
+      ['recon', tank.reconTime, reconDuration],
       ['reloadSupply', tank.ammoRegenTime, ammoRegenInterval],
       ['fieldSupply', tank.fieldSupplyTime, fieldSupplyDuration],
       ['spawnShield', tank.spawnShield, spawnShieldDuration],
@@ -2159,6 +2202,7 @@ function makeTank(id, x, y, angle, color) {
       vx: Math.cos(shotAngle)*shellSpeed,
       vy: Math.sin(shotAngle)*shellSpeed,
       owner: t.id,
+      launchAngle: t.type === 2 ? shotAngle : undefined,
       damageScale: tankTypes[t.type].damageScale ?? 1,
       fracture: tankTypes[t.type].passive === 'fracture',
       life: 2.2,
@@ -2172,6 +2216,23 @@ function makeTank(id, x, y, angle, color) {
     if (precise) t.abilityTime = 0;
     playSound('cannon',t.x);
     updateAmmoDisplay();
+  }
+
+  function steerScoutShell(shell, target, dt) {
+    if (shell.launchAngle == null || !target.alive) return;
+    const dx = target.x-shell.x, dy = target.y-shell.y;
+    const distance = Math.hypot(dx,dy);
+    if (distance === 0) return;
+    const normalize = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
+    const limit = target.reconTime > 0 ? markedShellTurnLimit : scoutShellTurnLimit;
+    const desired = clamp(normalize(Math.atan2(dy,dx)-shell.launchAngle),-limit,limit);
+    const offset = normalize(Math.atan2(shell.vy,shell.vx)-shell.launchAngle);
+    const proximity = clamp((tankSize*10-distance)/(tankSize*8),0,1);
+    const step = scoutShellTurnRate*(1+proximity)*dt;
+    const heading = shell.launchAngle+offset+clamp(desired-offset,-step,step);
+    const speed = Math.hypot(shell.vx,shell.vy);
+    shell.vx = Math.cos(heading)*speed;
+    shell.vy = Math.sin(heading)*speed;
   }
 
   function useAbility(tank) {
@@ -2197,6 +2258,11 @@ function makeTank(id, x, y, angle, color) {
       });
     }
     if (tank.type === 3) beginRepair(tank, 30);
+    if (tank.type === 2) {
+      missiles.push({ x:tank.x, y:tank.y, angle:tank.angle, vx:0, vy:0, owner:tank.id,
+        age:0, recon:true, passed:new Set() });
+      playSound('missile',tank.x);
+    }
     if (tank.type === 5) applyVulnerability(enemy, activeVulnerableDuration);
     if (tank.type === 7) launchMissiles(tank);
   }
@@ -2279,6 +2345,7 @@ function makeTank(id, x, y, angle, color) {
       tank.abilityBlocked = Math.max(0, tank.abilityBlocked - dt);
       tank.vulnerableTime = tank.vulnerableTime <= dt + 1e-9 ? 0 : tank.vulnerableTime - dt;
       tank.fractureSlowTime = tank.fractureSlowTime <= dt + 1e-9 ? 0 : tank.fractureSlowTime - dt;
+      tank.reconTime = tank.reconTime <= dt + 1e-9 ? 0 : tank.reconTime - dt;
       if (tank.type === 6) updateFieldSupply(tank,dt);
       if (tank.ammoRegenTime > 0) {
         tank.ammoRegenTime -= dt;
@@ -2517,6 +2584,7 @@ function makeTank(id, x, y, angle, color) {
       if (!hit || at < hit.at) hit = { at };
     }
     for (const obstacle of obstacles) {
+      if (missile.passed?.has(obstacle)) continue;
       if (obstacle.type === 'sandbag' && obstacle.owner === missile.owner) continue;
       for (const piece of obstacle.pieces) {
         const at = coverEntry(missile,piece);
@@ -2531,13 +2599,25 @@ function makeTank(id, x, y, angle, color) {
   function updateMissiles(dt) {
     for (let i = missiles.length - 1; i >= 0; i--) {
       const missile = missiles[i];
+      const target = tanks[missile.owner === 1 ? 1 : 0];
+      if (missile.recon) {
+        missile.angle = Math.atan2(target.y-missile.y,target.x-missile.x);
+        missile.vx = Math.cos(missile.angle)*missileSpeed;
+        missile.vy = Math.sin(missile.angle)*missileSpeed;
+      }
       missile.prevX = missile.x;
       missile.prevY = missile.y;
       missile.x += missile.vx*dt;
       missile.y += missile.vy*dt;
       missile.age += dt;
-      const target = tanks[missile.owner === 1 ? 1 : 0];
-      const hit = missileImpact(missile,target);
+      let hit = missileImpact(missile,target);
+      while (missile.recon && hit?.obstacle) {
+        const chance = missile.passed.size < reconGuaranteedCovers ? 1 :
+          Math.min(1,(coverMaterials[hit.obstacle.type]?.passChance ?? 0)*2);
+        if (chance < 1 && (!chance || Math.random() >= chance)) break;
+        missile.passed.add(hit.obstacle);
+        hit = missileImpact(missile,target);
+      }
       const reach = hit?.at ?? 1;
       const x = missile.prevX + (missile.x-missile.prevX)*reach;
       const y = missile.prevY + (missile.y-missile.prevY)*reach;
@@ -2546,6 +2626,13 @@ function makeTank(id, x, y, angle, color) {
       }
       if (!hit) continue;
       missiles.splice(i,1);
+      if (missile.recon) {
+        missileBlasts.push({ x,y,age:0,recon:true });
+        if (target.alive && !(target.spawnShield > 0) && Math.hypot(target.x-x,target.y-y) <= reconRadius) {
+          target.reconTime = reconDuration;
+        }
+        continue;
+      }
       missileBlasts.push({ x, y, age: 0 });
       playSound('blast',x);
       if (hit.obstacle?.type === 'sandbag') obstacles.splice(obstacles.indexOf(hit.obstacle),1);
@@ -2576,6 +2663,7 @@ function makeTank(id, x, y, angle, color) {
     target.repairTime = 0;
     target.vulnerableTime = 0;
     target.fractureSlowTime = 0;
+    target.reconTime = 0;
     target.fieldSupplyTime = 0;
     target.supplyDrop = null;
     target.ammoRegenTime = 0;
@@ -2748,6 +2836,8 @@ function makeTank(id, x, y, angle, color) {
 
     for (let i=bullets.length-1;i>=0;i--) {
       const b=bullets[i];
+      const target=tanks[b.owner===1?1:0];
+      steerScoutShell(b,target,dt);
 
       b.prevX=b.x;
       b.prevY=b.y;
@@ -2762,8 +2852,6 @@ function makeTank(id, x, y, angle, color) {
         bullets.splice(i,1);
         continue;
       }
-
-      const target=tanks[b.owner===1?1:0];
 
       if (
         target.alive &&
@@ -2943,7 +3031,7 @@ function makeTank(id, x, y, angle, color) {
     const light = t.id === 1 ? '#9eeaff' : '#ffc4ae';
     const shade = t.id === 1 ? '#234a77' : '#873b41';
     const wide = t.type === 1 ? 1 : 0;
-    const narrow = t.type === 2 ? 1 : 0;
+    const narrow = t.type === 8 ? 1 : 0;
     const track = 12 + wide*1.5 - narrow*2;
     surface.lineJoin = 'round';
     surface.lineWidth = 1.25;
@@ -2955,7 +3043,7 @@ function makeTank(id, x, y, angle, color) {
     }
     shape([[-15,-8], [-10,-track], [10,-track], [16+wide,-7+narrow],
       [16+wide,7-narrow], [10,track], [-10,track], [-15,8]], shade, '#111a24', surface);
-    const tip = t.type === 4 ? 29 : t.type === 2 ? 25 : t.type === 1 ? 21 : 23;
+    const tip = t.type === 4 ? 29 : t.type === 8 ? 25 : t.type === 1 ? 21 : 23;
     shape([[-11,-7], [9,-8+narrow], [14,-4+narrow], [14,4-narrow],
       [9,8-narrow], [-11,7]], t.color, undefined, surface);
     if (t.type === 1) {
@@ -2965,12 +3053,17 @@ function makeTank(id, x, y, angle, color) {
     } else if (t.type === 0) {
       shape([[-12,-5], [-7,-5], [-7,5], [-12,5]], light, undefined, surface);
     }
-    const gauge = t.type === 1 ? 4.4 : t.type === 2 ? 2.2 : 3.5;
+    const gauge = t.type === 1 ? 4.4 : t.type === 8 ? 2.2 : 3.5;
     shape([[2,-gauge], [tip-4,-gauge+1], [tip,-gauge], [tip,gauge], [tip-4,gauge-1],
       [2,gauge]], light, '#111a24', surface);
     shape([[-8,-4], [-3,-8], [5,-6], [8,0], [5,6], [-3,8], [-8,4]], shade, '#111a24', surface);
     disk(-2, 0, t.type === 1 ? 5 : 3.5, light, surface);
-    if (t.type === 2) shape([[2,-5], [7,0], [2,5], [3,0]], light, undefined, surface);
+    if (t.type === 8) shape([[2,-5], [7,0], [2,5], [3,0]], light, undefined, surface);
+    if (t.type === 2) {
+      surface.fillStyle = '#9cf7df';
+      surface.fillRect(-10,-5,4,10);
+      surface.fillRect(-13,-0.8,7,1.6);
+    }
     if (t.type === 4) {
       disk(15, 0, 2.7, '#ffe299', surface);
       if (t.abilityTime > 0) disk(28, 0, 2.2, '#ffdc72', surface);
@@ -3014,7 +3107,7 @@ function makeTank(id, x, y, angle, color) {
     ctx.rotate(headingForDisplay(t));
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.25;
-    if (t.type === 2 && t.abilityTime > 0) {
+    if (t.type === 8 && t.abilityTime > 0) {
       shape([[-14,-5], [-23,-4], [-31-Math.sin(lastTime/64)*4,0], [-23,4], [-14,5]], '#b0faffb0');
     }
     drawTankHull(t, ctx);
@@ -3674,8 +3767,9 @@ function makeTank(id, x, y, angle, color) {
     ctx.save();
     ctx.translate(missile.x,missile.y);
     ctx.rotate(missile.angle);
-    shape([[-8,0],[-15,-3],[-12,0],[-15,3]], '#ff9d4e');
-    shape([[-7,-3],[3,-3],[8,0],[3,3],[-7,3]], '#fff3d4', '#53342d');
+    shape([[-8,0],[-15,-3],[-12,0],[-15,3]], missile.recon ? '#70dfdf' : '#ff9d4e');
+    shape([[-7,-3],[3,-3],[8,0],[3,3],[-7,3]], missile.recon ? '#c2fff0' : '#fff3d4',
+      missile.recon ? '#2a6665' : '#53342d');
     ctx.restore();
   }
 
@@ -3699,6 +3793,19 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function drawMissileBlast(blast) {
+    if (blast.recon) {
+      const progress = blast.age/missileBlastDuration;
+      const radius = 5+(reconRadius-5)*Math.min(1,progress*1.4);
+      ctx.save();
+      ctx.globalAlpha = (1-progress)*0.72;
+      ctx.strokeStyle = '#90ffeb';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(blast.x,blast.y,radius,0,Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const { x, y, age } = blast;
     const progress = age/missileBlastDuration;
     const ring = missileRadius*Math.min(1,0.16 + progress*1.65);
@@ -3792,6 +3899,9 @@ function makeTank(id, x, y, angle, color) {
     visibleTanks.forEach(drawAimLaser);
     rearSmoke.forEach(drawRearSmoke);
     visibleTanks.forEach(drawTank);
+    for (const tank of tanks) {
+      if (tank.alive && tank.reconTime > 0) drawReconMarker(tank);
+    }
     muzzleFlashes.forEach(drawMuzzleSmoke);
     muzzleFlashes.forEach(drawMuzzleFlash);
     missileTrails.forEach(drawMissileTrail);
@@ -3885,10 +3995,31 @@ function makeTank(id, x, y, angle, color) {
     }
   }
 
+  function drawReconMarker(tank) {
+    const radius = 21+Math.sin(lastTime/150)*2;
+    ctx.save();
+    ctx.translate(tank.x,tank.y);
+    ctx.globalAlpha = Math.min(1,tank.reconTime*3)*0.94;
+    ctx.strokeStyle = '#a0fff0';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#408e89';
+    ctx.shadowBlur = 5;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const angle = i*Math.PI/2+Math.PI/8;
+      ctx.moveTo(Math.cos(angle)*radius,Math.sin(angle)*radius);
+      ctx.arc(0,0,radius,angle,angle+Math.PI/4);
+    }
+    ctx.stroke();
+    disk(0,0,2.3,'#a0fff0');
+    ctx.restore();
+  }
+
   function loop(timestamp) {
     const dt=Math.min((timestamp-lastTime)/1000||0,0.033);
     lastTime=timestamp;
     if (screen === 'game') {
+      sendPresencePulse(timestamp);
       if (lan?.seat === 1) {
         ageTrackMarks(dt);
         for (const tank of tanks) {

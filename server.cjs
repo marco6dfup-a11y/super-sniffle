@@ -9,6 +9,8 @@ const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const rooms = new Map();
 const players = new Map();
 const maxRooms = 128;
+const reconnectGrace = 20_000;
+const presenceTimeout = 9_000;
 // Render Hobby bandwidth is shared by the two game services.
 const renderGameServices = ['srv-dceru8dg1s2s738h8tfg','srv-dcerm9q9lscs73eqv5q0'];
 const outboundAllowance = 5_000_000_000;
@@ -116,10 +118,27 @@ function event(player,name,data) {
 }
 
 function roster(room) {
-  const ready = room.seats.every(player => Boolean(player?.stream));
+  const ready = room.seats.every(player => Boolean(player?.stream && !player.disconnected));
   const reconnecting = Boolean(!ready && room.seats.every(Boolean) && room.played);
   if (ready) room.played = true;
   for (const player of room.seats) event(player,'roster',{ ready,reconnecting });
+}
+
+function markDisconnected(player) {
+  if (player.disconnected) return;
+  player.disconnected = true;
+  clearTimeout(player.expiry);
+  player.expiry = setTimeout(() => remove(player),reconnectGrace).unref();
+  roster(player.room);
+}
+
+function refreshPresence(player) {
+  player.lastSeen = Date.now();
+  if (player.disconnected && player.stream && !player.stream.destroyed) {
+    player.disconnected = false;
+    clearTimeout(player.expiry);
+    roster(player.room);
+  }
 }
 
 function remove(player) {
@@ -197,6 +216,8 @@ function connectEvents(response,token) {
   clearTimeout(player.expiry);
   player.stream?.end();
   player.stream = response;
+  player.disconnected = false;
+  player.lastSeen = Date.now();
   response.writeHead(200,{
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -208,15 +229,14 @@ function connectEvents(response,token) {
   response.on('close',() => {
     if (player.stream !== response) return;
     player.stream = null;
-    roster(player.room);
-    player.expiry = setTimeout(() => remove(player),20_000).unref();
+    markDisconnected(player);
   });
 }
 
 function validFrame(data) {
   if (!data || !['selection','game'].includes(data.screen) ||
       !Array.isArray(data.selection) || data.selection.length !== 2 ||
-      !data.selection.every(type => Number.isInteger(type) && type >= 0 && type < 8) ||
+      !data.selection.every(type => Number.isInteger(type) && type >= 0 && type < 9) ||
       !Array.isArray(data.selectionReady) || data.selectionReady.length !== 2 ||
       !data.selectionReady.every(ready => typeof ready === 'boolean')) return false;
   return data.screen === 'selection' ||
@@ -235,7 +255,11 @@ function relay(response,{ token,kind,data }) {
   if (!player) return json(response,403,{ error: 'seat' });
   const peer = player.room.seats[1-player.seat];
   if (kind === 'leave') remove(player);
-  else if (kind === 'frame' && player.seat === 0 && validFrame(data)) event(peer,'frame',data);
+  else if (kind === 'pulse') refreshPresence(player);
+  else if (kind === 'frame' && player.seat === 0 && validFrame(data)) {
+    player.room.inGame = data.screen === 'game' && !data.gameOver;
+    event(peer,'frame',data);
+  }
   else if (kind === 'input' && player.seat === 1 && Number.isInteger(data?.action) &&
       data.action >= 0 && data.action <= 6 && typeof data.down === 'boolean') event(peer,'input',data);
   else if (kind === 'aim-point' && player.seat === 1 && Number.isInteger(data?.x) && Number.isInteger(data?.y) &&
@@ -292,4 +316,10 @@ const server = http.createServer((request,response) => {
 setInterval(() => {
   for (const player of players.values()) player.stream?.write(': keepalive\n\n');
 },10000).unref();
+setInterval(() => {
+  const now = Date.now();
+  for (const player of players.values()) {
+    if (player.room.inGame && player.stream && now-player.lastSeen >= presenceTimeout) markDisconnected(player);
+  }
+},1000).unref();
 server.listen(port,'0.0.0.0',() => console.log('Toy game HTTP backend listening on ' + port));

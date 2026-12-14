@@ -138,6 +138,7 @@ button[data-icon]::before {
 <section class="menu menu-home" id="menu-home">
   <div class="menu-actions">
     <button id="menu-start" type="button" data-icon="▶️">开始游戏</button>
+    <button id="menu-practice" type="button" data-icon="🎯">单人练习</button>
     <button id="menu-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
     <button id="menu-editor" type="button" data-icon="🧱">地图编辑器</button>
     <button id="menu-lan" type="button" data-icon="📶">局域网联机</button>
@@ -168,7 +169,12 @@ button[data-icon]::before {
     <label for="toy-code-display" id="lan-address">房间码</label>
     <input id="toy-code-display" readonly size="8">
     <button id="toy-copy" type="button" data-icon="📋">复制房间码</button>
+    <button id="toy-invite" type="button" data-icon="🔗">复制邀请链接</button>
     <p id="toy-copy-status" role="status"></p>
+  </div>
+  <div id="host-map-options" class="editor-tools" hidden>
+    <label for="host-map-seed" id="host-map-label">自定义地图码（留空随机）</label>
+    <textarea id="host-map-seed" rows="2" maxlength="10000" spellcheck="false"></textarea>
   </div>
   <div class="menu-actions">
     <button id="lan-start" type="button" data-icon="▶️" hidden>开始选车</button>
@@ -219,7 +225,20 @@ button[data-icon]::before {
     <button id="editor-delete" type="button" data-icon="🗑️" disabled>删除所选</button>
   </div>
   <div class="editor-palette" id="editor-palette"></div>
+  <div class="editor-tools">
+    <label for="editor-weather" id="editor-weather-label">天气</label>
+    <select id="editor-weather"><option id="editor-weather-auto" value="auto">随机</option><option id="editor-weather-sun" value="sun">晴天</option><option id="editor-weather-rain" value="rain">雨天</option></select>
+    <label for="editor-river" id="editor-river-label">放置河流</label>
+    <select id="editor-river"><option id="editor-river-off" value="">关闭</option><option id="editor-river-h" value="h">横向</option><option id="editor-river-v" value="v">纵向</option></select>
+    <button id="editor-remove-river" type="button" data-icon="↶">撤销河流</button>
+  </div>
   <canvas id="editor-map" width="900" height="560" aria-label="自定义地图编辑场地"></canvas>
+  <div class="editor-tools">
+    <label for="editor-seed" id="editor-seed-label">地图种子码</label>
+    <textarea id="editor-seed" rows="2" maxlength="10000" spellcheck="false"></textarea>
+    <button id="editor-export" type="button" data-icon="📋">生成并复制</button>
+    <button id="editor-import" type="button" data-icon="📥">导入地图码</button>
+  </div>
   <p id="editor-status" role="status"></p>
   <div class="menu-actions">
     <button id="editor-save" type="button" data-icon="💾">保存地图</button>
@@ -263,6 +282,7 @@ button[data-icon]::before {
   <div style="display:flex;gap:6px">
     <button id="language" type="button" data-icon="🌐">English</button>
     <button id="restart" type="button" data-icon="🔄">重新开始</button>
+    <button id="rematch" type="button" data-icon="⚔️" hidden>再战一局</button>
     <button id="game-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
     <button id="game-home" type="button" data-icon="🏠">主菜单</button>
   </div>
@@ -442,6 +462,8 @@ button[data-icon]::before {
   };
   let savedEditorMap = null;
   let editorDraft = null;
+  let editorRivers = [];
+  let practiceMode = false;
   let editorBrush = '';
   let editorSelected = null;
   let editorDrag = null;
@@ -472,6 +494,8 @@ button[data-icon]::before {
   let rivers = [];
   let weather = 'sun';
   let terrainSeed;
+  let roundNumber = 0;
+  let roundMap = null;
   let scores = [0, 0, 0];
   let lastTime = 0;
   let gameOver = false;
@@ -482,7 +506,7 @@ button[data-icon]::before {
   let audio = null;
   const lanVisuals = {
     obstacles, bullets, missiles, missileTrails, missileBlasts, hitEffects, rearSmoke,
-    smokeScreens, debris, muzzleFlashes, trackMarks
+    smokeScreens, debris, muzzleFlashes
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -681,23 +705,70 @@ function makeTank(id, x, y, angle, color) {
     return makeCover(item.x,item.y,coverShapes.find(shape => shape.id === item.shape),item.type,1,item.angle);
   }
 
+  const emptyEditorMap = () => ({ covers: [], rivers: [], weather: 'auto' });
+
+  function validEditorMap(map) {
+    if (!map || !['auto','sun','rain'].includes(map.weather) || !Array.isArray(map.covers) ||
+        map.covers.length > 80 || !Array.isArray(map.rivers) || map.rivers.length > 2) return false;
+    if (!map.rivers.every(river => river && ['h','v'].includes(river.axis) &&
+        Number.isInteger(river.center) && river.center >= 40 && river.center <= (river.axis === 'h' ? H : W)-40 &&
+        [78,W-78].every(x => !inRiver(x,H/2,[editorRiverPoints(river)])))) return false;
+    if (map.rivers.length === 2 && map.rivers[0].axis === map.rivers[1].axis &&
+        Math.abs(map.rivers[0].center-map.rivers[1].center) < 76) return false;
+    const accepted = [];
+    for (const item of map.covers) {
+      if (!item || !Number.isFinite(item.x) || !Number.isFinite(item.y) ||
+          !Number.isInteger(item.angle) || item.angle < 0 || item.angle > 3 ||
+          !coverShapes.some(shape => shape.id === item.shape) || !Object.hasOwn(coverMaterials,item.type) ||
+          !editorCanPlace(item,null,accepted)) return false;
+      accepted.push(item);
+    }
+    return true;
+  }
+
   function readEditorMap() {
     try {
       const data = JSON.parse(localStorage.getItem(editorStorageKey));
-      if (Array.isArray(data)) {
-        return data.filter(item => item && Number.isFinite(item.x) && item.x >= 0 && item.x <= W &&
-          Number.isFinite(item.y) && item.y >= 0 && item.y <= H &&
-          Number.isInteger(item.angle) && item.angle >= 0 && item.angle < 4 &&
-          coverShapes.some(shape => shape.id === item.shape) && Object.hasOwn(coverMaterials,item.type));
-      }
+      const map = Array.isArray(data) ? { ...emptyEditorMap(), covers:data } : data;
+      if (validEditorMap(map)) return map;
     } catch {}
-    return null;
+    return emptyEditorMap();
+  }
+
+  function decodeMapSeed(code) {
+    if (!/^TD1\.[A-Za-z0-9_-]{1,9996}$/.test(code)) return null;
+    try {
+      const data = JSON.parse(atob(code.slice(4).replace(/-/g,'+').replace(/_/g,'/')));
+      if (!Array.isArray(data.c) || !Array.isArray(data.r)) return null;
+      const map = {
+        covers: data.c.map(([x,y,shape,type,angle]) => ({ x,y,shape,type,angle })),
+        rivers: data.r.map(([axis,center]) => ({ axis,center })),
+        weather: data.w
+      };
+      return validEditorMap(map) ? map : null;
+    } catch { return null; }
+  }
+
+  function encodeMapSeed(map) {
+    const data = {
+      c: map.covers.map(({ x,y,shape,type,angle }) => [x,y,shape,type,angle]),
+      r: map.rivers.map(({ axis,center }) => [axis,center]),
+      w: map.weather
+    };
+    return 'TD1.'+btoa(JSON.stringify(data)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+
+  function setEditorDraft(map) {
+    editorDraft = map.covers.map(item => ({ ...item }));
+    editorRivers = map.rivers.map(river => ({ ...river }));
+    editorSelected = null;
+    document.getElementById('editor-weather').value = map.weather;
   }
 
   function openEditor() {
     if (!editorDraft) {
       savedEditorMap = readEditorMap();
-      editorDraft = (savedEditorMap || []).map(item => ({ ...item }));
+      setEditorDraft(savedEditorMap);
     }
     editorDrag = null;
     editorPreview = null;
@@ -710,7 +781,8 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function saveEditorMap() {
-    savedEditorMap = editorDraft.map(item => ({ ...item }));
+    savedEditorMap = { covers:editorDraft.map(item => ({ ...item })),
+      rivers:editorRivers.map(river => ({ ...river })), weather:document.getElementById('editor-weather').value || 'auto' };
     try {
       localStorage.setItem(editorStorageKey,JSON.stringify(savedEditorMap));
       editorNotice('地图已保存。','Map saved.');
@@ -719,11 +791,11 @@ function makeTank(id, x, y, angle, color) {
     }
   }
 
-  function editorCanPlace(item, ignore = null) {
+  function editorCanPlace(item, ignore = null, layout = editorDraft) {
     const cover = editorCover(item);
     if (cover.x < 4 || cover.y < 4 || cover.x+cover.w > W-4 || cover.y+cover.h > H-4) return false;
     if (cover.pieces.some(piece => [78,W-78].some(x => circleHitsPiece(x,H/2,tankSize+6,piece)))) return false;
-    return !editorDraft.some(existing => existing !== ignore &&
+    return !layout.some(existing => existing !== ignore &&
       editorCover(existing).pieces.some(other => cover.pieces.some(piece => rectsOverlap(piece,other,2))));
   }
 
@@ -739,6 +811,7 @@ function makeTank(id, x, y, angle, color) {
 
   function addEditorCover(shape, point) {
     if (!coverShapes.some(item => item.id === shape)) return;
+    if (editorDraft.length >= 80) return editorNotice('最多放置 80 个掩体。','Up to 80 covers are allowed.');
     const item = editorBrushItem(shape,point);
     if (editorCanPlace(item)) {
       editorDraft.push(item);
@@ -751,6 +824,7 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function selectEditorBrush(shape) {
+    document.getElementById('editor-river').value = '';
     editorBrush = shape;
     editorSelected = null;
     editorNotice('','');
@@ -798,6 +872,7 @@ function makeTank(id, x, y, angle, color) {
     if (screen !== 'editor') return;
     const surface = document.getElementById('editor-map').getContext('2d');
     drawArena(surface);
+    drawRivers(surface,editorRivers.map(editorRiverPoints),'sun');
     surface.save();
     surface.setLineDash([5,4]);
     surface.font = 'bold 12px Arial';
@@ -859,6 +934,19 @@ function makeTank(id, x, y, angle, color) {
     field.addEventListener('pointerdown',event => {
       if (event.button !== 0 || editorDrag) return;
       const point = editorPoint(event);
+      const axis = document.getElementById('editor-river').value;
+      if (axis === 'h' || axis === 'v') {
+        const river = { axis, center:Math.round(clamp(axis === 'h' ? point.y : point.x,40,(axis === 'h' ? H : W)-40)) };
+        const next = [...editorRivers,river];
+        if (!validEditorMap({ ...emptyEditorMap(), rivers:next })) {
+          editorNotice('最多放两条河，河流要避开出生点和同方向的河。','Place up to two rivers, clear of spawn points and parallel rivers.');
+          return;
+        }
+        editorRivers = next;
+        editorNotice('河流已放置。','River placed.');
+        paintEditor();
+        return;
+      }
       const item = editorDraft.find(entry => pointInCover(editorCover(entry),point.x,point.y));
       if (item) {
         editorSelected = item;
@@ -918,6 +1006,29 @@ function makeTank(id, x, y, angle, color) {
       paintEditor();
     });
     document.getElementById('editor-save').addEventListener('click',saveEditorMap);
+    document.getElementById('editor-remove-river').addEventListener('click',() => {
+      editorRivers.pop();
+      paintEditor();
+    });
+    document.getElementById('editor-export').addEventListener('click',async () => {
+      saveEditorMap();
+      const field = document.getElementById('editor-seed');
+      field.value = encodeMapSeed(savedEditorMap);
+      try {
+        await navigator.clipboard.writeText(field.value);
+        editorNotice('地图码已复制。','Map code copied.');
+      } catch {
+        field.select();
+        editorNotice('地图码已生成，按 Ctrl+C 复制。','Map code generated. Press Ctrl+C to copy.');
+      }
+    });
+    document.getElementById('editor-import').addEventListener('click',() => {
+      const map = decodeMapSeed(document.getElementById('editor-seed').value.trim());
+      if (!map) return editorNotice('地图码无效。','Invalid map code.');
+      setEditorDraft(map);
+      saveEditorMap();
+      paintEditor();
+    });
     document.getElementById('editor-play').addEventListener('click',() => {
       saveEditorMap();
       playEditorMap = true;
@@ -959,8 +1070,26 @@ function makeTank(id, x, y, angle, color) {
     });
   }
 
-  function inRiver(x, y) {
-    return rivers.some(points => points.some(([ax, ay], index) => {
+  function editorRiverPoints({ axis,center }) {
+    const length = axis === 'h' ? W : H;
+    return Array.from({ length:25 }, (_,index) => {
+      const along = length*index/24;
+      const across = center+Math.sin(index/24*7+center/90)*8;
+      return axis === 'h' ? [along,across] : [across,along];
+    });
+  }
+
+  function applyRoundTerrain(seed, map, hostWeather) {
+    rollTerrain(seed,!map);
+    if (map) {
+      rivers = map.rivers.map(editorRiverPoints);
+      if (map.weather !== 'auto') weather = map.weather;
+    }
+    if (hostWeather === 'sun' || hostWeather === 'rain') weather = hostWeather;
+  }
+
+  function inRiver(x, y, paths = rivers) {
+    return paths.some(points => points.some(([ax, ay], index) => {
       if (index === 0) return false;
       const [bx, by] = points[index-1];
       const dx = bx-ax, dy = by-ay;
@@ -986,13 +1115,14 @@ function makeTank(id, x, y, angle, color) {
     supplyTimer = supplyInterval;
     repairPack = null;
 
-    const useEditorMap = !lan?.token && playEditorMap && savedEditorMap;
-    if (useEditorMap) {
-      obstacles.splice(0,obstacles.length,...savedEditorMap.map(editorCover));
+    roundNumber++;
+    roundMap = lan?.token ? lan.customMap : playEditorMap ? savedEditorMap : null;
+    if (roundMap) {
+      obstacles.splice(0,obstacles.length,...roundMap.covers.map(editorCover));
     } else {
       makeObstacles();
     }
-    rollTerrain(Math.floor(Math.random()*0x100000000), !useEditorMap);
+    applyRoundTerrain(Math.floor(Math.random()*0x100000000),roundMap);
 
     tanks = [
       makeTank(1, 78, H/2, 0, playerColors[0]),
@@ -1000,6 +1130,7 @@ function makeTank(id, x, y, angle, color) {
     ];
 
     gameOver = false;
+    updateRematchButton();
     winnerText = '';
 
     statusEl.textContent =
@@ -1287,6 +1418,13 @@ function makeTank(id, x, y, angle, color) {
 
   function localizeMenu() {
     const labels = {
+      'menu-practice': ['单人练习','Solo practice'],
+      'editor-weather-label': ['天气','Weather'], 'editor-weather-auto': ['随机','Random'],
+      'editor-weather-sun': ['晴天','Sunny'], 'editor-weather-rain': ['雨天','Rainy'],
+      'editor-river-label': ['选方向后点击地图放河流','Choose a direction, then click the map'], 'editor-river-off': ['关闭','Off'],
+      'editor-river-h': ['横向','Horizontal'], 'editor-river-v': ['纵向','Vertical'],
+      'editor-remove-river': ['撤销河流','Undo river'], 'editor-seed-label': ['地图种子码','Map seed code'],
+      'editor-export': ['生成并复制','Generate and copy'], 'editor-import': ['导入地图码','Import map code'],
       'menu-start': ['开始游戏', 'Start game'], 'menu-tutorial': ['教程', 'Tutorial'],
       'menu-editor': ['地图编辑器','Map editor'], 'editor-title': ['地图编辑器','Map editor'],
       'editor-hint': ['把掩体拖进地图，或先选形状再点空地。拖动已放置的掩体可以移动。',
@@ -1305,6 +1443,8 @@ function makeTank(id, x, y, angle, color) {
       'toy-create': ['创建房间','Create room'], 'toy-join': ['加入房间','Join room'],
       'toy-code-label': ['六位房间码','Six-character code'], 'lan-address': ['房间码','Room code'],
       'toy-copy': ['复制房间码','Copy room code'],
+      'toy-invite': ['复制邀请链接','Copy invite link'], 'rematch': ['再战一局','Rematch'],
+      'host-map-label': ['自定义地图码（留空随机）','Custom map code (blank for random)'],
       'lan-start': ['开始选车','Choose tanks'], 'lan-back': ['返回主菜单','Back to menu'],
       'selection-instructions': ['两位玩家都确认后开始。','The match starts when both players confirm.'],
       'selection-back': ['返回主菜单','Back to menu']
@@ -1369,7 +1509,10 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function showScreen(next) {
-    if (next === 'home') playEditorMap = false;
+    if (next === 'home') {
+      playEditorMap = false;
+      practiceMode = false;
+    }
     screen = next;
     pendingBinding = null;
     keys.clear();
@@ -1378,6 +1521,8 @@ function makeTank(id, x, y, angle, color) {
     if (next === 'game' && lan?.token) {
       lan.aimPoints.fill(null);
       lan.displayHeadings.fill(undefined);
+      lan.trackPositions.fill(null);
+      trackMarks.length = 0;
       lan.pendingAim = null;
       lan.lastAim = null;
     }
@@ -1393,6 +1538,7 @@ function makeTank(id, x, y, angle, color) {
       paintEditor();
     }
     document.getElementById('restart').hidden = lan?.seat === 1;
+    updateRematchButton();
     updateControlText();
   }
 
@@ -1417,10 +1563,11 @@ function makeTank(id, x, y, angle, color) {
     document.getElementById('lan-start').hidden = true;
     document.getElementById('toy-room-actions').hidden = false;
     document.getElementById('toy-share').hidden = true;
+    document.getElementById('host-map-options').hidden = true;
     document.getElementById('toy-copy-status').textContent = '';
     document.getElementById('lan-status').textContent = toyApiPath('/api/join')
-      ? tr('一人创建房间，另一人打开同一个 Toy 链接并输入房间码。',
-        'One player creates a room. The other opens this Toy and enters its code.')
+      ? tr('一人建房，另一人打开邀请链接，也可以手动输入房间码。',
+        'Create a room and share its invite link, or have the other player enter its room code.')
       : tr('联机服务器尚未配置，暂时可以玩同键盘模式。',
         'Online service is not configured yet. Shared-keyboard play is available.');
     renderBandwidth();
@@ -1490,7 +1637,9 @@ function makeTank(id, x, y, angle, color) {
     const actions = document.getElementById('toy-room-actions');
     actions.hidden = true;
     const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve(),
-      aimPoints: [null,null], displayHeadings: [undefined,undefined], nextAim: 0, pendingAim: null, lastAim: null };
+      syncEpoch: 0, lastFrame: null, reconnecting: false,
+      aimPoints: [null,null], displayHeadings: [undefined,undefined], trackPositions: [null,null],
+      nextAim: 0, pendingAim: null, lastAim: null };
     lan = session;
     status.textContent = tr('正在连接联机服务器…','Connecting to the online server…');
     try {
@@ -1512,12 +1661,13 @@ function makeTank(id, x, y, angle, color) {
       }
       document.getElementById('toy-code-display').value = session.roomCode;
       document.getElementById('toy-share').hidden = false;
+      document.getElementById('host-map-options').hidden = session.seat !== 0;
       const source = new EventSource(toyApiPath('/api/events') + '?token=' + encodeURIComponent(session.token));
       session.source = source;
       source.addEventListener('roster',event => {
         if (lan !== session) return;
-        session.ready = JSON.parse(event.data).ready;
-        updateLanLobby(session);
+        const roster = JSON.parse(event.data);
+        updateLanLobby(session,roster.ready,roster.reconnecting);
       });
       source.addEventListener('frame',event => {
         if (lan === session && session.ready && session.seat === 1) receiveLanFrame(JSON.parse(event.data));
@@ -1535,6 +1685,9 @@ function makeTank(id, x, y, angle, color) {
       source.addEventListener('release',() => {
         if (lan === session && session.seat === 0) clearNetworkKeys(1);
       });
+      source.addEventListener('rematch',() => {
+        if (lan === session && session.ready && session.seat === 0 && screen === 'game' && gameOver) restartRound();
+      });
       const endRoom = message => {
         source.close();
         lan = null;
@@ -1550,9 +1703,7 @@ function makeTank(id, x, y, angle, color) {
           endRoom(tr('连接已断开，请重新进入房间。','Disconnected. Join the room again.'));
           return;
         }
-        session.ready = false;
-        updateLanLobby(session);
-        status.textContent = tr('连接中断，正在重连…','Connection interrupted. Reconnecting…');
+        updateLanLobby(session,false,true);
       };
     } catch {
       if (lan === session) {
@@ -1577,17 +1728,42 @@ function makeTank(id, x, y, angle, color) {
     }
   }
 
-  function updateLanLobby(session) {
-    if (!session.ready && screen !== 'lan') {
+  async function copyInviteLink() {
+    if (!lan?.roomCode) return;
+    const invite = new URL(location.href);
+    invite.searchParams.set('room',lan.roomCode);
+    const status = document.getElementById('toy-copy-status');
+    try {
+      await navigator.clipboard.writeText(invite.href);
+      status.textContent = tr('邀请链接已复制。','Invite link copied.');
+    } catch {
+      status.textContent = invite.href;
+    }
+  }
+
+  function updateLanLobby(session, ready, reconnecting = false) {
+    if (session.ready !== ready) {
+      session.syncEpoch++;
+      session.lastFrame = null;
       session.held.clear();
+      keys.clear();
+      if (ready && session.seat === 1) session.pendingAim = session.lastAim;
+    }
+    session.ready = ready;
+    session.reconnecting = reconnecting;
+    if (!ready && !reconnecting && screen !== 'lan') {
       showScreen('lan');
     }
     document.getElementById('lan-start').hidden = !session.ready || session.seat !== 0;
     const message = session.ready
       ? (session.seat === 0 ? tr('两位玩家已连接。你是玩家 1。', 'Both players connected. You are Player 1.')
         : tr('你是玩家 2，等待房主开始。', 'You are Player 2. Waiting for the host.'))
-      : tr('等待另一位玩家加入…', 'Waiting for the other player…');
+      : reconnecting ? tr('连接中断，正在重连…','Connection interrupted. Reconnecting…') :
+        tr('等待另一位玩家加入…', 'Waiting for the other player…');
     document.getElementById('lan-status').textContent = message;
+    if (screen === 'game') statusEl.textContent = reconnecting ? message :
+      gameOver ? winnerText : tr('战斗中！','Battle on!');
+    updateRematchButton();
   }
 
   function relayLan(session, kind, data, keepalive = false) {
@@ -1665,13 +1841,31 @@ function makeTank(id, x, y, angle, color) {
     if (!session?.ready || session.seat !== 0 || session.sending ||
         timestamp < session.nextFrame || !['selection','game'].includes(screen)) return;
     const data = { screen, selection, selectionReady };
+    const previous = session.lastFrame;
+    const match = previous?.screen === screen && previous.round === roundNumber;
+    const next = { screen, round:roundNumber, parts:{} };
+    next.selection = JSON.stringify([selection,selectionReady]);
     if (screen === 'game') {
-      Object.assign(data, { terrainSeed, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals: lanVisuals });
+      Object.assign(data, { roundNumber, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals:{} });
+      if (!match) Object.assign(data,{ terrainSeed, map:roundMap, weather });
+      for (const [id, list] of Object.entries(lanVisuals)) {
+        next.parts[id] = JSON.stringify(list);
+        if (!match || previous.parts[id] !== next.parts[id]) data.visuals[id] = list;
+      }
+      if (gameOver && match && previous.finished && !Object.keys(data.visuals).length &&
+          (!tankExplosion || tankExplosion.age >= explosionLifetime)) return;
     }
+    if (match && screen === 'selection' && previous.selection === next.selection) return;
     session.sending = true;
+    const epoch = session.syncEpoch;
     const elapsed = timestamp-session.nextFrame;
     session.nextFrame += (Math.floor(elapsed/lanFrameInterval)+1)*lanFrameInterval;
-    relayLan(session, 'frame', data).finally(() => { session.sending = false; });
+    relayLan(session, 'frame', data).then(response => {
+      if (response?.ok && epoch === session.syncEpoch) {
+        next.finished = data.gameOver === true;
+        session.lastFrame = next;
+      }
+    }).finally(() => { session.sending = false; });
   }
 
   function receiveLanFrame(data) {
@@ -1689,19 +1883,32 @@ function makeTank(id, x, y, angle, color) {
       renderSelection();
     }
     if (screen !== 'game') return;
-    if (Number.isInteger(data.terrainSeed) && data.terrainSeed !== terrainSeed) {
-      rollTerrain(data.terrainSeed);
+    if (Number.isInteger(data.terrainSeed)) {
+      const map = validEditorMap(data.map) ? data.map : null;
+      if (roundNumber !== data.roundNumber || terrainSeed !== data.terrainSeed) {
+        if (roundNumber !== data.roundNumber && lan) {
+          lan.held.clear();
+          lan.displayHeadings.fill(undefined);
+          lan.trackPositions.fill(null);
+          trackMarks.length = 0;
+          lan.pendingAim = lan.lastAim;
+        }
+        roundNumber = data.roundNumber;
+        applyRoundTerrain(data.terrainSeed,map,data.weather);
+      }
       updateWeatherDisplay();
     }
     ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion } = data);
+    for (const tank of tanks) recordGuestTracks(tank);
     for (const [id, list] of Object.entries(lanVisuals)) {
-      list.splice(0, list.length, ...data.visuals[id]);
+      if (Array.isArray(data.visuals[id])) list.splice(0, list.length, ...data.visuals[id]);
     }
     for (let i = 1; i <= 2; i++) scoreEls[i].textContent = String(scores[i]);
     const winner = tanks.find(tank => tank.alive)?.id;
     winnerText = gameOver ? tr('玩家'+winner+'获胜！', 'Player '+winner+' wins!') : '';
     statusEl.textContent = gameOver ? winnerText : tr('战斗中！','Battle on!');
     updateAmmoDisplay();
+    updateRematchButton();
   }
 
   function renderSelection() {
@@ -1727,7 +1934,8 @@ function makeTank(id, x, y, angle, color) {
         keyLabel(keys[2]) + ' / ' + keyLabel(keys[3]) + tr(' 切换 · ', ' to choose · ') +
         keyLabel(keys[4]) + tr(' 确认 · ', ' to confirm · ') + abilityText;
       const status = document.getElementById('selection-ready-'+id);
-      status.textContent = selectionReady[player] ? tr('已确认','Ready') : tr('等待选车','Choosing');
+      status.textContent = practiceMode && player === 1 ? tr('电脑对手','Computer opponent') :
+        selectionReady[player] ? tr('已确认','Ready') : tr('等待选车','Choosing');
       status.dataset.ready = String(selectionReady[player]);
     });
   }
@@ -1805,6 +2013,28 @@ function makeTank(id, x, y, angle, color) {
     }
     t.wetTrackDistance = inRiver(t.x,t.y) ? wetTrackRange : Math.max(0,wetUntil-distance);
     t.trackDistance = (t.trackDistance + distance) % trackSpacing;
+  }
+
+  function recordGuestTracks(tank) {
+    const index = tank.id-1;
+    const previous = lan.trackPositions[index];
+    const next = { x:tank.x, y:tank.y, angle:tank.angle, slowTime:tank.slowTime,
+      fractureSlowTime:tank.fractureSlowTime, trackDistance:previous?.trackDistance ?? 0,
+      wetTrackDistance:previous?.wetTrackDistance ?? 0 };
+    lan.trackPositions[index] = next;
+    if (!previous || !tank.alive) return;
+    const dx = next.x-previous.x, dy = next.y-previous.y;
+    if (dx*dx+dy*dy > 96**2) return;
+    const forward = dx*Math.cos(tank.angle)+dy*Math.sin(tank.angle) >= 0;
+    leaveTrackMarks(next,previous.x,previous.y,forward ? 1 : -1);
+  }
+
+  function ageTrackMarks(dt) {
+    for (let i = trackMarks.length - 1; i >= 0; i--) {
+      trackMarks[i].age += dt;
+      const lifetime = trackMarks[i].surface === 'water' ? wakeLifetime : trackLifetime;
+      if (trackMarks[i].age >= lifetime) trackMarks.splice(i, 1);
+    }
   }
 
   function updateAmmoDisplay() {
@@ -2353,6 +2583,7 @@ function makeTank(id, x, y, angle, color) {
     scoreEls[attacker].textContent = String(scores[attacker]);
     winnerText = tr('玩家' + attacker + '获胜！', 'Player ' + attacker + ' wins!');
     gameOver = true;
+    updateRematchButton();
     statusEl.textContent = winnerText + tr(' 按“重新开始”继续', ' Press Restart to play again');
     bullets.length = 0;
     missiles.length = 0;
@@ -2409,6 +2640,27 @@ function makeTank(id, x, y, angle, color) {
     }
   }
 
+  function drivePracticeBot(bot, target, dt) {
+    if (!bot.alive || !target.alive) return;
+    const dx = target.x-bot.x, dy = target.y-bot.y;
+    const distance = Math.hypot(dx,dy);
+    const direct = Math.atan2(dy,dx);
+    const offset = bot.id === 2 && bot.y > H/2 ? -1 : 1;
+    const heading = [0,0.62,-0.62,1.2,-1.2,1.75,-1.75,Math.PI]
+      .map(bend => direct+bend*offset)
+      .find(angle => !collidesObstacle(bot.x+Math.cos(angle)*36,bot.y+Math.sin(angle)*36));
+    const shortest = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
+    const turn = shortest((heading ?? direct)-bot.angle);
+    moveTank(bot,heading != null && distance > 155 && Math.abs(turn) < 0.62,false,turn < -0.06,turn > 0.06,dt);
+    const path = { prevX:bot.x, prevY:bot.y, x:target.x, y:target.y };
+    if (distance < 465 && Math.abs(shortest(direct-bot.angle)) < 0.22 &&
+        !obstacles.some(cover => cover.pieces.some(piece => coverEntry(path,piece) !== null))) {
+      const previousAmmo = bot.ammo;
+      fire(bot);
+      if (bot.ammo < previousAmmo) bot.fireCooldown = Math.max(bot.fireCooldown,1.05);
+    }
+  }
+
   function update(dt) {
     updateRearSmoke(dt);
     if (tankExplosion) tankExplosion.age = Math.min(explosionLifetime, tankExplosion.age + dt);
@@ -2420,11 +2672,7 @@ function makeTank(id, x, y, angle, color) {
       missileBlasts[i].age += dt;
       if (missileBlasts[i].age >= missileBlastDuration) missileBlasts.splice(i,1);
     }
-    for (let i = trackMarks.length - 1; i >= 0; i--) {
-      trackMarks[i].age += dt;
-      const lifetime = trackMarks[i].surface === 'water' ? wakeLifetime : trackLifetime;
-      if (trackMarks[i].age >= lifetime) trackMarks.splice(i, 1);
-    }
+    ageTrackMarks(dt);
 
     for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
       muzzleFlashes[i].age += dt;
@@ -2458,6 +2706,7 @@ function makeTank(id, x, y, angle, color) {
     updateAim(p2,dt);
 
     for (const tank of tanks) {
+      if (practiceMode && tank.id === 2) continue;
       const [forward, reverse, left, right] = bindings[tank.id-1];
       moveTank(tank, keys.has(forward), keys.has(reverse), keys.has(left), keys.has(right), dt);
     }
@@ -2466,7 +2715,8 @@ function makeTank(id, x, y, angle, color) {
     if (p2.fireCooldown>0) p2.fireCooldown-=dt;
 
     if (keys.has(bindings[0][4])) fire(p1);
-    if (keys.has(bindings[1][4])) fire(p2);
+    if (practiceMode) drivePracticeBot(p2,p1,dt);
+    else if (keys.has(bindings[1][4])) fire(p2);
 
     updateAbilities(dt);
     supplyTimer -= dt;
@@ -2918,10 +3168,10 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
-  function drawRivers(surface) {
+  function drawRivers(surface, paths = rivers, visibleWeather = weather) {
     surface.save();
     surface.lineJoin = 'round';
-    for (const points of rivers) {
+    for (const points of paths) {
       surface.beginPath();
       points.forEach(([x,y], index) => {
         if (index === 0) surface.moveTo(x,y);
@@ -2933,7 +3183,7 @@ function makeTank(id, x, y, angle, color) {
         surface.stroke();
       }
       drawRiverCurrent(surface,points);
-      if (weather === 'rain') drawRiverRain(surface, points);
+      if (visibleWeather === 'rain') drawRiverRain(surface, points);
     }
     surface.restore();
   }
@@ -3628,8 +3878,7 @@ function makeTank(id, x, y, angle, color) {
 
       ctx.font='18px Arial';
       ctx.fillText(
-        lan?.seat === 1 ? tr('等待房主开始下一局', 'Waiting for the host to restart')
-          : tr('点击“重新开始”进行下一局', 'Click Restart to play again'),
+        tr('点击“再战一局”用当前坦克继续', 'Click Rematch to keep these tanks'),
         W/2,H/2+38
       );
       ctx.restore();
@@ -3641,13 +3890,14 @@ function makeTank(id, x, y, angle, color) {
     lastTime=timestamp;
     if (screen === 'game') {
       if (lan?.seat === 1) {
+        ageTrackMarks(dt);
         for (const tank of tanks) {
           const index = tank.id-1;
           lan.displayHeadings[index] = tank.steeringSensitivity ?
             approachAngle(lan.displayHeadings[index] ?? tank.angle,tank.angle,turnRate*tank.steeringSensitivity/100*dt) : undefined;
         }
         sendPointerAim(timestamp);
-      } else update(dt);
+      } else if (!lan?.token || lan.ready) update(dt);
       updateEffectsDisplay();
       updateSupplyDisplay();
       draw();
@@ -3711,13 +3961,13 @@ function makeTank(id, x, y, angle, color) {
       return;
     }
     if (screen === 'selection') {
-      const player = bindings.findIndex(row => [row[2],row[3],row[4]].includes(code));
+      const player = bindings.findIndex((row,i) => (!practiceMode || i === 0) && [row[2],row[3],row[4]].includes(code));
       if (player < 0) return;
       event.preventDefault();
       if (!event.repeat) applySelection(player,bindings[player].indexOf(code));
       return;
     }
-    if (screen !== 'game' || !bindings.some(row => row.includes(code))) return;
+    if (screen !== 'game' || !bindings.some((row,i) => (!practiceMode || i === 0) && row.includes(code))) return;
     event.preventDefault();
     if (event.repeat && !keys.has(code)) return;
     const abilityPlayer = bindings.findIndex(row => row[6] === code);
@@ -3763,20 +4013,42 @@ function makeTank(id, x, y, angle, color) {
     canvas.focus({ preventScroll: true });
   }
 
+  function updateRematchButton() {
+    document.getElementById('rematch').hidden =
+      screen !== 'game' || !gameOver || Boolean(lan?.token && !lan.ready);
+  }
+
+  function restartRound() {
+    keys.clear();
+    lan?.held.clear();
+    resetRound();
+    canvas.focus({ preventScroll: true });
+  }
+
   function openSelection() {
     unlockSound();
     selection.fill(0);
     selectionReady.fill(false);
+    if (practiceMode) selectionReady[1] = true;
     showScreen('selection');
   }
 
   document.getElementById('menu-start').addEventListener('click', openSelection);
+  document.getElementById('menu-practice').addEventListener('click', () => {
+    practiceMode = true;
+    openSelection();
+  });
   for (const id of ['menu-sound','game-sound']) {
     document.getElementById(id).addEventListener('click',toggleSound);
   }
   document.getElementById('menu-editor').addEventListener('click',openEditor);
   setUpEditor();
   document.getElementById('restart').addEventListener('click', openSelection);
+  document.getElementById('rematch').addEventListener('click', () => {
+    if (!gameOver || (lan?.token && !lan.ready)) return;
+    if (lan?.seat === 1) queueLanInput('rematch');
+    else restartRound();
+  });
   document.getElementById('menu-lan').addEventListener('click',openToyLobby);
   document.getElementById('toy-create').addEventListener('click',() => joinLan(''));
   document.getElementById('toy-join-form').addEventListener('submit',event => {
@@ -3785,8 +4057,17 @@ function makeTank(id, x, y, angle, color) {
     joinLan(input.value.trim().toUpperCase());
   });
   document.getElementById('toy-copy').addEventListener('click',copyToyCode);
+  document.getElementById('toy-invite').addEventListener('click',copyInviteLink);
   document.getElementById('lan-start').addEventListener('click', () => {
-    if (lan?.seat === 0 && lan.ready && screen === 'lan') openSelection();
+    if (lan?.seat !== 0 || !lan.ready || screen !== 'lan') return;
+    const code = document.getElementById('host-map-seed').value?.trim();
+    const map = code ? decodeMapSeed(code) : null;
+    if (code && !map) {
+      document.getElementById('lan-status').textContent = tr('地图码无效，请检查或留空。','Invalid map code. Check it or leave it blank.');
+      return;
+    }
+    lan.customMap = map;
+    openSelection();
   });
   document.getElementById('lan-back').addEventListener('click', leaveLan);
   document.getElementById('menu-tutorial').addEventListener('click', () => showScreen('tutorial'));
@@ -3825,6 +4106,12 @@ function makeTank(id, x, y, angle, color) {
   applyLanguage();
   showScreen('home');
   loadBandwidth();
+  const inviteRoom = new URL(location.href).searchParams.get('room')?.trim().toUpperCase();
+  if (inviteRoom && roomCodePattern.test(inviteRoom)) {
+    openToyLobby();
+    document.getElementById('toy-room-code').value = inviteRoom;
+    joinLan(inviteRoom);
+  }
   requestAnimationFrame(loop);
 
 })();

@@ -117,7 +117,9 @@ function event(player,name,data) {
 
 function roster(room) {
   const ready = room.seats.every(player => Boolean(player?.stream));
-  for (const player of room.seats) event(player,'roster',{ ready });
+  const reconnecting = Boolean(!ready && room.seats.every(Boolean) && room.played);
+  if (ready) room.played = true;
+  for (const player of room.seats) event(player,'roster',{ ready,reconnecting });
 }
 
 function remove(player) {
@@ -207,7 +209,7 @@ function connectEvents(response,token) {
     if (player.stream !== response) return;
     player.stream = null;
     roster(player.room);
-    player.expiry = setTimeout(() => remove(player),4500).unref();
+    player.expiry = setTimeout(() => remove(player),20_000).unref();
   });
 }
 
@@ -222,8 +224,10 @@ function validFrame(data) {
      data.tanks.every(tank => Number.isFinite(tank?.x) && Number.isFinite(tank?.y)) &&
      Array.isArray(data.scores) && data.scores.length === 3 &&
      Number.isFinite(data.supplyTimer) && typeof data.gameOver === 'boolean' &&
-     ['obstacles','bullets','missiles','missileTrails','missileBlasts','hitEffects','rearSmoke',
-      'smokeScreens','debris','muzzleFlashes','trackMarks'].every(key => Array.isArray(data.visuals?.[key])));
+     data.visuals && typeof data.visuals === 'object' && !Array.isArray(data.visuals) &&
+     Object.entries(data.visuals).every(([key,list]) =>
+       ['obstacles','bullets','missiles','missileTrails','missileBlasts','hitEffects','rearSmoke',
+        'smokeScreens','debris','muzzleFlashes','trackMarks'].includes(key) && Array.isArray(list)));
 }
 
 function relay(response,{ token,kind,data }) {
@@ -243,6 +247,7 @@ function relay(response,{ token,kind,data }) {
     event(peer,'aim-point',{ x: data.x, y: data.y, sensitivity });
   }
   else if (kind === 'release' && player.seat === 1) event(peer,'release',null);
+  else if (kind === 'rematch' && player.seat === 1) event(peer,'rematch',null);
   else return json(response,400,{ error: 'message' });
   json(response,200,{ ok: true });
 }

@@ -526,6 +526,7 @@ button[data-icon]::before {
   let roundMap = null;
   let scores = [0, 0, 0];
   let lastTime = 0;
+  let nextProjectileId = 0;
   let gameOver = false;
   let winnerText = '';
   const soundStorageKey = 'tank-arena-muted-v1';
@@ -598,8 +599,8 @@ function makeTank(id, x, y, angle, color) {
   }
 
   // 开镜和松开开镜都需要0.5秒完成。
-  function updateAim(t, dt) {
-    const target = wantsAim(t) ? 1 : 0;
+  function updateAim(t, dt, aiming = wantsAim(t)) {
+    const target = aiming ? 1 : 0;
     const change = dt / 0.5;
 
     if (t.aimProgress < target)
@@ -609,13 +610,13 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function approachAngle(current, target, step) {
-    const difference = Math.atan2(Math.sin(target-current),Math.cos(target-current));
+    const difference = angleDelta(current,target);
     const next = current+clamp(difference,-step,step);
     return Math.atan2(Math.sin(next),Math.cos(next));
   }
 
-  function headingForDisplay(tank) {
-    return (lan?.seat === 1 ? lan.displayHeadings[tank.id-1] : undefined) ?? tank.angle;
+  function angleDelta(from, to) {
+    return Math.atan2(Math.sin(to-from),Math.cos(to-from));
   }
 
   function shuffled(values) {
@@ -1549,7 +1550,7 @@ function makeTank(id, x, y, angle, color) {
     canvas.style.cursor = next === 'game' && lan?.token && mouseMode ? 'crosshair' : '';
     if (next === 'game' && lan?.token) {
       lan.aimPoints.fill(null);
-      lan.displayHeadings.fill(undefined);
+      lan.motion = null;
       lan.trackPositions.fill(null);
       trackMarks.length = 0;
       lan.pendingAim = null;
@@ -1667,7 +1668,7 @@ function makeTank(id, x, y, angle, color) {
     actions.hidden = true;
     const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve(),
       syncEpoch: 0, lastFrame: null, reconnecting: false, nextPulse: 0,
-      aimPoints: [null,null], displayHeadings: [undefined,undefined], trackPositions: [null,null],
+      aimPoints: [null,null], motion: null, inputRtt: 100, trackPositions: [null,null],
       nextAim: 0, pendingAim: null, lastAim: null };
     lan = session;
     status.textContent = tr('正在连接联机服务器…','Connecting to the online server…');
@@ -1776,7 +1777,13 @@ function makeTank(id, x, y, angle, color) {
       session.lastFrame = null;
       session.held.clear();
       keys.clear();
-      if (ready && session.seat === 1) session.pendingAim = session.lastAim;
+      if (session.seat === 1) {
+        if (ready) session.pendingAim = session.lastAim;
+        else {
+          session.motion = null;
+          session.trackPositions.fill(null);
+        }
+      }
     }
     session.ready = ready;
     session.reconnecting = reconnecting;
@@ -1870,7 +1877,13 @@ function makeTank(id, x, y, angle, color) {
     const session = lan;
     session.nextPulse = timestamp+3_000;
     session.sendingPulse = true;
-    relayLan(session,'pulse').finally(() => { session.sendingPulse = false; });
+    const startedAt = Date.now();
+    relayLan(session,'pulse').then(response => {
+      if (response?.ok) {
+        const elapsed = clamp(Date.now()-startedAt,20,320);
+        session.inputRtt = session.inputRtt*0.7+elapsed*0.3;
+      }
+    }).finally(() => { session.sendingPulse = false; });
   }
 
   function sendLanFrame(timestamp) {
@@ -1925,7 +1938,7 @@ function makeTank(id, x, y, angle, color) {
       if (roundNumber !== data.roundNumber || terrainSeed !== data.terrainSeed) {
         if (roundNumber !== data.roundNumber && lan) {
           lan.held.clear();
-          lan.displayHeadings.fill(undefined);
+          lan.motion = null;
           lan.trackPositions.fill(null);
           trackMarks.length = 0;
           lan.pendingAim = lan.lastAim;
@@ -1936,10 +1949,10 @@ function makeTank(id, x, y, angle, color) {
       updateWeatherDisplay();
     }
     ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion } = data);
-    for (const tank of tanks) recordGuestTracks(tank);
     for (const [id, list] of Object.entries(lanVisuals)) {
       if (Array.isArray(data.visuals[id])) list.splice(0, list.length, ...data.visuals[id]);
     }
+    acceptGuestMotion(lastTime);
     for (let i = 1; i <= 2; i++) scoreEls[i].textContent = String(scores[i]);
     const winner = tanks.find(tank => tank.alive)?.id;
     winnerText = gameOver ? tr('玩家'+winner+'获胜！', 'Player '+winner+' wins!') : '';
@@ -1992,10 +2005,8 @@ function makeTank(id, x, y, angle, color) {
     return obstacles.some(o => o.pieces.some(piece => circleHitsPiece(x,y,radius,piece)));
   }
 
-  function moveTank(t, forward, backward, left, right, dt) {
+  function moveTank(t, forward, backward, left, right, dt, point = lan?.aimPoints[t.id-1], leaveTracks = true) {
     if (!t.alive || gameOver) return;
-
-    const point = lan?.aimPoints[t.id-1];
     if (point) {
       t.steeringSensitivity = point.sensitivity ?? 100;
       const dx = point.x-t.x, dy = point.y-t.y;
@@ -2027,7 +2038,7 @@ function makeTank(id, x, y, angle, color) {
 
     if (!collidesObstacle(nx, t.y)) t.x = nx;
     if (!collidesObstacle(t.x, ny)) t.y = ny;
-    leaveTrackMarks(t, oldX, oldY, direction);
+    if (leaveTracks) leaveTrackMarks(t, oldX, oldY, direction);
   }
 
   function leaveTrackMarks(t, oldX, oldY, direction) {
@@ -2069,6 +2080,81 @@ function makeTank(id, x, y, angle, color) {
     if (dx*dx+dy*dy > 96**2) return;
     const forward = dx*Math.cos(tank.angle)+dy*Math.sin(tank.angle) >= 0;
     leaveTrackMarks(next,previous.x,previous.y,forward ? 1 : -1);
+  }
+
+  function acceptGuestMotion(timestamp) {
+    const previous = lan.motion;
+    const player = tanks[1];
+    const predicted = previous?.view.tanks[1];
+    const sampleTime = timestamp-lan.inputRtt/2;
+    const sample = previous?.history.findLast(pose => pose.time <= sampleTime) ?? previous?.history[0];
+    const resync = !sample || !predicted || !player.alive || gameOver ||
+      Math.hypot(player.x-sample.x,player.y-sample.y) > tankSize*2;
+    const gap = previous ? timestamp-previous.receivedAt : lanFrameInterval;
+    const duration = previous && gap > 0
+      ? clamp(previous.duration*0.65+gap*0.35,85,260) : lanFrameInterval;
+    const view = previous?.view ?? { tanks, bullets, missiles };
+    const starts = {
+      tanks: view.tanks,
+      bullets: new Map(view.bullets.map(shell => [shell.id,shell])),
+      missiles: new Map(view.missiles.map(missile => [missile.id,missile]))
+    };
+    const local = resync ? { ...player } : {
+      ...player, x:predicted.x, y:predicted.y, angle:predicted.angle, aimProgress:predicted.aimProgress
+    };
+    lan.motion = {
+      receivedAt:timestamp, duration, starts, local, view,
+      history:resync ? [] : previous.history,
+      correction:resync ? { x:0,y:0,angle:0 } : {
+        x:player.x-sample.x, y:player.y-sample.y, angle:angleDelta(sample.angle,player.angle)
+      }
+    };
+  }
+
+  function advanceGuestMotion(timestamp, dt) {
+    const motion = lan.motion;
+    if (!motion || !lan.ready) return;
+    const { local, correction, starts } = motion;
+    const elapsed = timestamp-motion.receivedAt;
+    const fraction = clamp(elapsed/motion.duration,0,1);
+    const blend = (from,to) => from+(to-from)*fraction;
+    const shellView = (projectile, previous) => {
+      if (projectile.id == null || !previous) return projectile;
+      const x = blend(previous.x,projectile.x), y = blend(previous.y,projectile.y);
+      return { ...projectile, x, y,
+        prevX:x+(projectile.prevX-projectile.x), prevY:y+(projectile.prevY-projectile.y),
+        angle:projectile.angle == null ? undefined :
+          previous.angle+angleDelta(previous.angle,projectile.angle)*fraction };
+    };
+    if (local.alive && !gameOver && elapsed < 400) {
+      const held = lan.held;
+      updateAim(local,dt,held.has(5));
+      moveTank(local,held.has(0),held.has(1),held.has(2),held.has(3),dt,
+        mouseMode ? lan.lastAim : null,false);
+      const weight = 1-Math.exp(-10*dt);
+      const dx = correction.x*weight, dy = correction.y*weight;
+      if (!collidesObstacle(local.x+dx,local.y)) local.x += dx;
+      if (!collidesObstacle(local.x,local.y+dy)) local.y += dy;
+      local.angle += correction.angle*weight;
+      correction.x -= dx;
+      correction.y -= dy;
+      correction.angle *= 1-weight;
+    }
+    motion.history.push({ time:timestamp, x:local.x, y:local.y, angle:local.angle });
+    while (motion.history[0].time < timestamp-600) motion.history.shift();
+
+    motion.view = {
+      tanks:tanks.map((tank,index) => {
+        if (index === 1) return { ...local };
+        const start = starts.tanks[index] ?? tank;
+        return { ...tank, x:blend(start.x,tank.x), y:blend(start.y,tank.y),
+          angle:start.angle+angleDelta(start.angle,tank.angle)*fraction,
+          aimProgress:blend(start.aimProgress,tank.aimProgress) };
+      }),
+      bullets:bullets.map(shell => shellView(shell,starts.bullets.get(shell.id))),
+      missiles:missiles.map(missile => shellView(missile,starts.missiles.get(missile.id)))
+    };
+    for (const tank of motion.view.tanks) recordGuestTracks(tank);
   }
 
   function ageTrackMarks(dt) {
@@ -2197,6 +2283,7 @@ function makeTank(id, x, y, angle, color) {
 
     muzzleFlashes.push({ x: bx, y: by, angle: shotAngle, age: 0 });
     bullets.push({
+      id: ++nextProjectileId,
       x: bx, y: by,
       prevX: bx, prevY: by,
       vx: Math.cos(shotAngle)*shellSpeed,
@@ -2259,7 +2346,7 @@ function makeTank(id, x, y, angle, color) {
     }
     if (tank.type === 3) beginRepair(tank, 30);
     if (tank.type === 2) {
-      missiles.push({ x:tank.x, y:tank.y, angle:tank.angle, vx:0, vy:0, owner:tank.id,
+      missiles.push({ id:++nextProjectileId, x:tank.x, y:tank.y, angle:tank.angle, vx:0, vy:0, owner:tank.id,
         age:0, recon:true, passed:new Set() });
       playSound('missile',tank.x);
     }
@@ -2307,6 +2394,7 @@ function makeTank(id, x, y, angle, color) {
     playSound('missile',tank.x);
     for (const offset of offsets) {
       missiles.push({
+        id: ++nextProjectileId,
         x: tank.x + dx*20 - dy*offset,
         y: tank.y + dy*20 + dx*offset,
         vx: dx*missileSpeed,
@@ -3002,7 +3090,7 @@ function makeTank(id, x, y, angle, color) {
     ctx.shadowBlur = 6;
 
     for (const offset of [-spreadAngle, spreadAngle]) {
-      const angle = headingForDisplay(t) + offset;
+      const angle = t.angle + offset;
 
       const x1 = t.x + Math.cos(angle)*start;
       const y1 = t.y + Math.sin(angle)*start;
@@ -3104,7 +3192,7 @@ function makeTank(id, x, y, angle, color) {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.rotate(headingForDisplay(t));
+    ctx.rotate(t.angle);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.25;
     if (t.type === 8 && t.abilityTime > 0) {
@@ -3879,7 +3967,8 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
-  function draw() {
+  function draw(view = null) {
+    const shownTanks = view?.tanks ?? tanks;
     drawArena();
     drawRivers(ctx);
     drawGrassRain();
@@ -3890,22 +3979,22 @@ function makeTank(id, x, y, angle, color) {
     obstacles.forEach(cover => drawObstacle(cover));
     if (ammoPack) drawAmmoPack(ammoPack);
     if (repairPack) drawRepairPack(repairPack);
-    for (const tank of tanks) {
+    for (const tank of shownTanks) {
       if (tank.supplyDrop) drawAmmoPack(tank.supplyDrop,true);
     }
 
     smokeScreens.forEach(drawSmokeScreen);
-    const visibleTanks = tanks.filter(tank => tank.alive && !insideSmoke(tank));
+    const visibleTanks = shownTanks.filter(tank => tank.alive && !insideSmoke(tank));
     visibleTanks.forEach(drawAimLaser);
     rearSmoke.forEach(drawRearSmoke);
     visibleTanks.forEach(drawTank);
-    for (const tank of tanks) {
+    for (const tank of shownTanks) {
       if (tank.alive && tank.reconTime > 0) drawReconMarker(tank);
     }
     muzzleFlashes.forEach(drawMuzzleSmoke);
     muzzleFlashes.forEach(drawMuzzleFlash);
     missileTrails.forEach(drawMissileTrail);
-    missiles.forEach(drawMissile);
+    (view?.missiles ?? missiles).forEach(drawMissile);
     missileBlasts.forEach(drawMissileBlast);
 
     debris.forEach(bit => {
@@ -3943,7 +4032,7 @@ function makeTank(id, x, y, angle, color) {
     if (tankExplosion) drawTankExplosion(tankExplosion);
     drawRain();
 
-    bullets.forEach(b => {
+    (view?.bullets ?? bullets).forEach(b => {
       const core=b.owner===1?'#dff4ff':'#ffe5e5';
       const glow=b.owner===1?'#45b8ff':'#ff6868';
 
@@ -4022,16 +4111,12 @@ function makeTank(id, x, y, angle, color) {
       sendPresencePulse(timestamp);
       if (lan?.seat === 1) {
         ageTrackMarks(dt);
-        for (const tank of tanks) {
-          const index = tank.id-1;
-          lan.displayHeadings[index] = tank.steeringSensitivity ?
-            approachAngle(lan.displayHeadings[index] ?? tank.angle,tank.angle,turnRate*tank.steeringSensitivity/100*dt) : undefined;
-        }
+        advanceGuestMotion(timestamp,dt);
         sendPointerAim(timestamp);
       } else if (!lan?.token || lan.ready) update(dt);
       updateEffectsDisplay();
       updateSupplyDisplay();
-      draw();
+      draw(lan?.seat === 1 ? lan.motion?.view : null);
     }
     sendLanFrame(timestamp);
     requestAnimationFrame(loop);

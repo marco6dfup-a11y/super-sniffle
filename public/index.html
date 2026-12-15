@@ -527,6 +527,7 @@ button[data-icon]::before {
   let scores = [0, 0, 0];
   let lastTime = 0;
   let nextProjectileId = 0;
+  let nextCombatEffectId = 0;
   let gameOver = false;
   let winnerText = '';
   const soundStorageKey = 'tank-arena-muted-v1';
@@ -535,7 +536,7 @@ button[data-icon]::before {
   let audio = null;
   const lanVisuals = {
     obstacles, bullets, missiles, missileTrails, missileBlasts, hitEffects, rearSmoke,
-    smokeScreens, debris, muzzleFlashes
+    smokeScreens
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1130,6 +1131,7 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function resetRound() {
+    if (lan?.seat === 0) lan.combatEffects.length = 0;
     bullets.length = 0;
     missiles.length = 0;
     missileTrails.length = 0;
@@ -1555,6 +1557,8 @@ function makeTank(id, x, y, angle, color) {
       lan.guestFire = makeGuestFireState();
       lan.trackPositions.fill(null);
       trackMarks.length = 0;
+      muzzleFlashes.length = 0;
+      debris.length = 0;
       lan.pendingAim = null;
       lan.lastAim = null;
     }
@@ -1671,6 +1675,7 @@ function makeTank(id, x, y, angle, color) {
     const session = { ready: false, held: new Set(), nextFrame: 0, sending: false, queue: Promise.resolve(),
       syncEpoch: 0, lastFrame: null, reconnecting: false, nextPulse: 0,
       aimPoints: [null,null], motion: null, inputRtt: 100, trackPositions: [null,null], guestFire:makeGuestFireState(),
+      combatEffects:[], lastCombatEffectId:0,
       nextAim: 0, pendingAim: null, lastAim: null };
     lan = session;
     status.textContent = tr('正在连接联机服务器…','Connecting to the online server…');
@@ -1907,11 +1912,13 @@ function makeTank(id, x, y, angle, color) {
     if (screen === 'game') {
       Object.assign(data, { roundNumber, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals:{} });
       if (!match) Object.assign(data,{ terrainSeed, map:roundMap, weather });
+      session.combatEffects = session.combatEffects.filter(entry => timestamp-entry.at < 800);
+      if (session.combatEffects.length) data.effects = session.combatEffects.map(entry => entry.effect);
       for (const [id, list] of Object.entries(lanVisuals)) {
         next.parts[id] = JSON.stringify(list);
         if (!match || previous.parts[id] !== next.parts[id]) data.visuals[id] = list;
       }
-      if (gameOver && match && previous.finished && !Object.keys(data.visuals).length &&
+      if (gameOver && match && previous.finished && !data.effects?.length && !Object.keys(data.visuals).length &&
           (!tankExplosion || tankExplosion.age >= explosionLifetime)) return;
     }
     if (match && screen === 'selection' && previous.selection === next.selection) return;
@@ -1921,6 +1928,8 @@ function makeTank(id, x, y, angle, color) {
     session.nextFrame += (Math.floor(elapsed/lanFrameInterval)+1)*lanFrameInterval;
     relayLan(session, 'frame', data).then(response => {
       if (response?.ok && epoch === session.syncEpoch) {
+        const lastEffect = data.effects?.at(-1)?.id;
+        if (lastEffect != null) session.combatEffects = session.combatEffects.filter(entry => entry.effect.id > lastEffect);
         next.finished = data.gameOver === true;
         session.lastFrame = next;
       }
@@ -1951,6 +1960,8 @@ function makeTank(id, x, y, angle, color) {
           lan.guestFire = makeGuestFireState();
           lan.trackPositions.fill(null);
           trackMarks.length = 0;
+          muzzleFlashes.length = 0;
+          debris.length = 0;
           lan.pendingAim = lan.lastAim;
         }
         roundNumber = data.roundNumber;
@@ -1962,6 +1973,7 @@ function makeTank(id, x, y, angle, color) {
     for (const [id, list] of Object.entries(lanVisuals)) {
       if (Array.isArray(data.visuals[id])) list.splice(0, list.length, ...data.visuals[id]);
     }
+    receiveCombatEffects(data.effects);
     syncGuestFire(lastTime);
     acceptGuestMotion(lastTime);
     for (let i = 1; i <= 2; i++) scoreEls[i].textContent = String(scores[i]);
@@ -2177,7 +2189,7 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function makeGuestFireState() {
-    return { flashes:[], predicted:new Map(), confirmed:0, nextAt:0 };
+    return { predicted:new Map(), confirmed:0, nextAt:0 };
   }
 
   function predictGuestFire(timestamp) {
@@ -2187,7 +2199,7 @@ function makeTank(id, x, y, angle, color) {
     if (!tank?.alive || timestamp < state.nextAt || tank.ammo <= 0 || state.predicted.has(state.confirmed+1)) return;
     const pose = lan.motion?.local ?? tank;
     const distance = tankSize*0.72;
-    state.flashes.push({ x:pose.x+Math.cos(pose.angle)*distance, y:pose.y+Math.sin(pose.angle)*distance,
+    muzzleFlashes.push({ x:pose.x+Math.cos(pose.angle)*distance, y:pose.y+Math.sin(pose.angle)*distance,
       angle:pose.angle, age:0 });
     state.predicted.set(state.confirmed+1,timestamp);
     state.nextAt = timestamp+shotReloadDelay(pose)*1000;
@@ -2198,26 +2210,63 @@ function makeTank(id, x, y, angle, color) {
     const state = lan.guestFire;
     const tank = tanks[1];
     const newTotal = tank.shotsFired ?? 0;
-    for (const flash of muzzleFlashes) {
-      if (flash.owner === 2 && flash.shot > state.confirmed && !state.predicted.has(flash.shot)) {
-        if (flash.age < flashDuration) playSound('cannon',flash.x);
-        state.nextAt = Math.max(state.nextAt,timestamp+Math.max(0,tank.fireCooldown)*1000);
-      }
+    if (newTotal > state.confirmed) {
+      const remaining = tank.fireCooldown*1000-lan.inputRtt/2;
+      state.nextAt = Math.max(state.nextAt,timestamp+Math.max(0,remaining));
     }
     state.confirmed = newTotal;
     for (const [shot,at] of state.predicted) {
-      if (shot <= newTotal ? !muzzleFlashes.some(flash => flash.owner === 2 && flash.shot === shot)
-        : timestamp-at > 1200) state.predicted.delete(shot);
+      if (shot <= newTotal || timestamp-at > 1200) state.predicted.delete(shot);
     }
   }
 
-  function updateGuestMuzzleFlashes(timestamp, dt) {
-    const flashes = lan.guestFire.flashes;
-    for (let i = flashes.length - 1; i >= 0; i--) {
-      flashes[i].age += dt;
-      if (flashes[i].age >= muzzleSmokeDuration) flashes.splice(i,1);
+  function emitCombatEffect(effect) {
+    if (lan?.seat === 0) {
+      lan.combatEffects.push({ at:lastTime, effect:{ ...effect, id:++nextCombatEffectId } });
     }
-    if (lan.held.has(4)) predictGuestFire(timestamp);
+    playCombatEffect(effect);
+  }
+
+  function receiveCombatEffects(effects) {
+    if (!Array.isArray(effects)) return;
+    for (const effect of effects) {
+      if (!Number.isSafeInteger(effect?.id) || effect.id <= lan.lastCombatEffectId) continue;
+      lan.lastCombatEffectId = effect.id;
+      if (!Number.isFinite(effect.x) || !Number.isFinite(effect.y)) continue;
+      playCombatEffect(effect);
+    }
+  }
+
+  function playCombatEffect(effect) {
+    const { kind,x,y } = effect;
+    if (kind === 'cover') {
+      if ((Object.hasOwn(coverMaterials,effect.material) || effect.material === 'sandbag') &&
+          Number.isFinite(effect.vx) && Number.isFinite(effect.vy)) {
+        spawnObstacleDebris(x,y,effect.material,effect.vx,effect.vy);
+      }
+    } else if (kind === 'muzzle' && Number.isFinite(effect.angle)) {
+      const ownGuestShot = lan?.seat === 1 && effect.owner === 2;
+      if (ownGuestShot && lan.guestFire.predicted.has(effect.shot)) return;
+      muzzleFlashes.push({ x,y,angle:effect.angle,age:0 });
+      if (!ownGuestShot) playSound('cannon',x);
+    }
+  }
+
+  function updateLocalCombatEffects(dt) {
+    for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+      muzzleFlashes[i].age += dt;
+      if (muzzleFlashes[i].age >= muzzleSmokeDuration) muzzleFlashes.splice(i,1);
+    }
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const bit = debris[i];
+      bit.age += dt;
+      bit.x += bit.vx*dt;
+      bit.y += bit.vy*dt;
+      bit.vx *= Math.pow(0.12,dt);
+      bit.vy *= Math.pow(0.12,dt);
+      bit.rotation += bit.spin*dt;
+      if (bit.age >= bit.duration) debris.splice(i,1);
+    }
   }
 
   function updateAmmoDisplay() {
@@ -2341,7 +2390,7 @@ function makeTank(id, x, y, angle, color) {
     const shellSpeed = 430 * (1 + 0.2*aim) * (tankTypes[t.type].shellSpeedScale ?? 1) * (precise ? 1.3 : 1);
 
     t.shotsFired++;
-    muzzleFlashes.push({ x:bx, y:by, angle:shotAngle, age:0, owner:t.id, shot:t.shotsFired });
+    emitCombatEffect({ kind:'muzzle', x:bx, y:by, angle:shotAngle, owner:t.id, shot:t.shotsFired });
     bullets.push({
       id: ++nextProjectileId,
       x: bx, y: by,
@@ -2360,7 +2409,6 @@ function makeTank(id, x, y, angle, color) {
 
     t.ammo--;
     if (precise) t.abilityTime = 0;
-    playSound('cannon',t.x);
     updateAmmoDisplay();
   }
 
@@ -2686,12 +2734,13 @@ function makeTank(id, x, y, angle, color) {
     for (const {o,at} of hits) {
       if (o.type === 'sandbag') {
         obstacles.splice(obstacles.indexOf(o), 1);
-        spawnObstacleDebris(o.x+o.w/2, o.y+o.h/2, 'sandbag', b.vx, b.vy);
+        emitCombatEffect({ kind:'cover', x:o.x+o.w/2, y:o.y+o.h/2, material:'sandbag', vx:b.vx, vy:b.vy });
         return true;
       }
       b.hitObstacles.add(o);
       const startX = b.prevX ?? b.x, startY = b.prevY ?? b.y;
-      spawnObstacleDebris(startX+(b.x-startX)*at,startY+(b.y-startY)*at,o.type,b.vx,b.vy);
+      emitCombatEffect({ kind:'cover', x:startX+(b.x-startX)*at, y:startY+(b.y-startY)*at,
+        material:o.type, vx:b.vx, vy:b.vy });
       const material = coverMaterials[o.type];
       if (Number.isFinite(material.maxHits)) {
         o.hits++;
@@ -2909,28 +2958,10 @@ function makeTank(id, x, y, angle, color) {
     }
     ageTrackMarks(dt);
 
-    for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
-      muzzleFlashes[i].age += dt;
-      if (muzzleFlashes[i].age >= muzzleSmokeDuration) muzzleFlashes.splice(i, 1);
-    }
-
     for (let i=hitEffects.length-1;i>=0;i--) {
       const fx=hitEffects[i];
       fx.age+=dt;
       if (fx.age>=fx.duration) hitEffects.splice(i,1);
-    }
-
-    for (let i=debris.length-1;i>=0;i--) {
-      const bit=debris[i];
-      bit.age+=dt;
-      bit.x+=bit.vx*dt;
-      bit.y+=bit.vy*dt;
-      bit.vx*=Math.pow(0.12,dt);
-      bit.vy*=Math.pow(0.12,dt);
-      bit.rotation+=bit.spin*dt;
-
-      if (bit.age>=bit.duration)
-        debris.splice(i,1);
     }
 
     if (gameOver) return;
@@ -4028,11 +4059,6 @@ function makeTank(id, x, y, angle, color) {
 
   function draw(view = null) {
     const shownTanks = view?.tanks ?? tanks;
-    const guestFire = lan?.seat === 1 ? lan.guestFire : null;
-    const shownMuzzles = guestFire ? [
-      ...muzzleFlashes.filter(flash => flash.owner !== 2 || !guestFire.predicted.has(flash.shot)),
-      ...guestFire.flashes
-    ] : muzzleFlashes;
     drawArena();
     drawRivers(ctx);
     drawGrassRain();
@@ -4055,8 +4081,8 @@ function makeTank(id, x, y, angle, color) {
     for (const tank of shownTanks) {
       if (tank.alive && tank.reconTime > 0) drawReconMarker(tank);
     }
-    shownMuzzles.forEach(drawMuzzleSmoke);
-    shownMuzzles.forEach(drawMuzzleFlash);
+    muzzleFlashes.forEach(drawMuzzleSmoke);
+    muzzleFlashes.forEach(drawMuzzleFlash);
     missileTrails.forEach(drawMissileTrail);
     (view?.missiles ?? missiles).forEach(drawMissile);
     missileBlasts.forEach(drawMissileBlast);
@@ -4173,10 +4199,11 @@ function makeTank(id, x, y, angle, color) {
     lastTime=timestamp;
     if (screen === 'game') {
       sendPresencePulse(timestamp);
+      updateLocalCombatEffects(dt);
       if (lan?.seat === 1) {
         ageTrackMarks(dt);
         advanceGuestMotion(timestamp,dt);
-        updateGuestMuzzleFlashes(timestamp,dt);
+        if (lan.held.has(4)) predictGuestFire(timestamp);
         sendPointerAim(timestamp);
       } else if (!lan?.token || lan.ready) update(dt);
       updateEffectsDisplay();

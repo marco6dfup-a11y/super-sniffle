@@ -552,8 +552,7 @@ button[data-icon]::before {
   try { soundMuted = localStorage.getItem(soundStorageKey) === 'true'; } catch {}
   let audio = null;
   const lanVisuals = {
-    obstacles, bullets, missiles, missileTrails, missileBlasts, hitEffects, rearSmoke,
-    smokeScreens
+    obstacles, bullets, missiles, missileTrails, rearSmoke, smokeScreens
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1154,14 +1153,10 @@ function makeTank(id, x, y, angle, color) {
     bullets.length = 0;
     missiles.length = 0;
     missileTrails.length = 0;
-    missileBlasts.length = 0;
-    hitEffects.length = 0;
     rearSmoke.length = 0;
     smokeScreens.length = 0;
-    debris.length = 0;
-    muzzleFlashes.length = 0;
+    clearLocalCombatEffects();
     trackMarks.length = 0;
-    tankExplosion = null;
 
     ammoPack = null;
     supplyTimer = supplyInterval;
@@ -1578,8 +1573,7 @@ function makeTank(id, x, y, angle, color) {
       lan.guestFire = makeGuestFireState();
       lan.trackPositions.fill(null);
       trackMarks.length = 0;
-      muzzleFlashes.length = 0;
-      debris.length = 0;
+      clearLocalCombatEffects();
       lan.pendingAim = null;
       lan.lastAim = null;
     }
@@ -1931,7 +1925,7 @@ function makeTank(id, x, y, angle, color) {
     const next = { screen, round:roundNumber, parts:{} };
     next.selection = JSON.stringify([selection,selectionReady]);
     if (screen === 'game') {
-      Object.assign(data, { roundNumber, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion, visuals:{} });
+      Object.assign(data, { roundNumber, tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, visuals:{} });
       if (!match) Object.assign(data,{ terrainSeed, map:roundMap, weather });
       session.combatEffects = session.combatEffects.filter(entry => timestamp-entry.at < 800);
       if (session.combatEffects.length) data.effects = session.combatEffects.map(entry => entry.effect);
@@ -1939,8 +1933,7 @@ function makeTank(id, x, y, angle, color) {
         next.parts[id] = JSON.stringify(list);
         if (!match || previous.parts[id] !== next.parts[id]) data.visuals[id] = list;
       }
-      if (gameOver && match && previous.finished && !data.effects?.length && !Object.keys(data.visuals).length &&
-          (!tankExplosion || tankExplosion.age >= explosionLifetime)) return;
+      if (gameOver && match && previous.finished && !data.effects?.length && !Object.keys(data.visuals).length) return;
     }
     if (match && screen === 'selection' && previous.selection === next.selection) return;
     session.sending = true;
@@ -1981,8 +1974,7 @@ function makeTank(id, x, y, angle, color) {
           lan.guestFire = makeGuestFireState();
           lan.trackPositions.fill(null);
           trackMarks.length = 0;
-          muzzleFlashes.length = 0;
-          debris.length = 0;
+          clearLocalCombatEffects();
           lan.pendingAim = lan.lastAim;
         }
         roundNumber = data.roundNumber;
@@ -1990,7 +1982,7 @@ function makeTank(id, x, y, angle, color) {
       }
       updateWeatherDisplay();
     }
-    ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer, tankExplosion } = data);
+    ({ tanks, gameOver, scores, ammoPack, repairPack, supplyTimer } = data);
     for (const [id, list] of Object.entries(lanVisuals)) {
       if (Array.isArray(data.visuals[id])) list.splice(0, list.length, ...data.visuals[id]);
     }
@@ -2279,10 +2271,36 @@ function makeTank(id, x, y, angle, color) {
       if (ownGuestShot && lan.guestFire.predicted.has(effect.shot)) return;
       muzzleFlashes.push({ x,y,angle:effect.angle,age:0 });
       if (!ownGuestShot) playSound('cannon',x);
+    } else if (kind === 'tank-hit') {
+      spawnTankHitEffect(x,y);
+    } else if (kind === 'missile-impact') {
+      const recon = effect.recon === true;
+      missileBlasts.push({ x,y,age:0,recon });
+      if (!recon) playSound('blast',x);
+    } else if (kind === 'tank-destroyed') {
+      spawnTankExplosion(x,y);
     }
   }
 
+  function clearLocalCombatEffects() {
+    muzzleFlashes.length = 0;
+    debris.length = 0;
+    hitEffects.length = 0;
+    missileBlasts.length = 0;
+    tankExplosion = null;
+  }
+
   function updateLocalCombatEffects(dt) {
+    if (tankExplosion) tankExplosion.age = Math.min(explosionLifetime,tankExplosion.age+dt);
+    for (let i = hitEffects.length - 1; i >= 0; i--) {
+      const hit = hitEffects[i];
+      hit.age += dt;
+      if (hit.age >= hit.duration) hitEffects.splice(i,1);
+    }
+    for (let i = missileBlasts.length - 1; i >= 0; i--) {
+      missileBlasts[i].age += dt;
+      if (missileBlasts[i].age >= missileBlastDuration) missileBlasts.splice(i,1);
+    }
     for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
       muzzleFlashes[i].age += dt;
       if (muzzleFlashes[i].age >= muzzleSmokeDuration) muzzleFlashes.splice(i,1);
@@ -2872,15 +2890,13 @@ function makeTank(id, x, y, angle, color) {
       }
       if (!hit) continue;
       missiles.splice(i,1);
+      emitCombatEffect({ kind:'missile-impact', x,y,recon:missile.recon });
       if (missile.recon) {
-        missileBlasts.push({ x,y,age:0,recon:true });
         if (target.alive && !(target.spawnShield > 0) && Math.hypot(target.x-x,target.y-y) <= reconRadius) {
           target.reconTime = reconDuration;
         }
         continue;
       }
-      missileBlasts.push({ x, y, age: 0 });
-      playSound('blast',x);
       if (hit.obstacle?.type === 'sandbag') obstacles.splice(obstacles.indexOf(hit.obstacle),1);
       const falloff = 1 - Math.hypot(target.x-x,target.y-y)/missileRadius;
       if (!target.alive || target.spawnShield > 0 || falloff <= 0) continue;
@@ -2895,15 +2911,7 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function destroyTank(target, attacker) {
-    playSound('destroy',target.x);
-    tankExplosion = {
-      x: target.x, y: target.y, age: 0,
-      fragments: Array.from({ length: 15 }, (_, index) => {
-        const angle = index*Math.PI*2/15 + Math.sin(index*13)*0.24;
-        const speed = 35 + (index*23 % 77);
-        return { angle, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, size: 2 + index%4 };
-      })
-    };
+    emitCombatEffect({ kind:'tank-destroyed', x:target.x,y:target.y });
     target.alive = false;
     target.slowTime = 0;
     target.repairTime = 0;
@@ -2921,6 +2929,18 @@ function makeTank(id, x, y, angle, color) {
     statusEl.textContent = winnerText + tr(' 按“重新开始”继续', ' Press Restart to play again');
     bullets.length = 0;
     missiles.length = 0;
+  }
+
+  function spawnTankExplosion(x,y) {
+    playSound('destroy',x);
+    tankExplosion = {
+      x,y,age:0,
+      fragments: Array.from({ length: 15 }, (_, index) => {
+        const angle = index*Math.PI*2/15 + Math.sin(index*13)*0.24;
+        const speed = 35 + (index*23 % 77);
+        return { angle, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, size: 2 + index%4 };
+      })
+    };
   }
 
   function spawnTankHitEffect(x,y) {
@@ -2997,22 +3017,11 @@ function makeTank(id, x, y, angle, color) {
 
   function update(dt) {
     updateRearSmoke(dt);
-    if (tankExplosion) tankExplosion.age = Math.min(explosionLifetime, tankExplosion.age + dt);
     for (let i = missileTrails.length - 1; i >= 0; i--) {
       missileTrails[i].age += dt;
       if (missileTrails[i].age >= missileTrailDuration) missileTrails.splice(i,1);
     }
-    for (let i = missileBlasts.length - 1; i >= 0; i--) {
-      missileBlasts[i].age += dt;
-      if (missileBlasts[i].age >= missileBlastDuration) missileBlasts.splice(i,1);
-    }
     ageTrackMarks(dt);
-
-    for (let i=hitEffects.length-1;i>=0;i--) {
-      const fx=hitEffects[i];
-      fx.age+=dt;
-      if (fx.age>=fx.duration) hitEffects.splice(i,1);
-    }
 
     if (gameOver) return;
 
@@ -3082,7 +3091,7 @@ function makeTank(id, x, y, angle, color) {
 
       if (hit !== null) {
         const impact = applyArmorHit(target, b);
-        spawnTankHitEffect(impact.x, impact.y);
+        emitCombatEffect({ kind:'tank-hit', ...impact });
         bullets.splice(i,1);
 
         if (target.hp<=0) {
@@ -4168,6 +4177,10 @@ function makeTank(id, x, y, angle, color) {
 
     hitEffects.forEach(drawTankImpact);
     if (tankExplosion) drawTankExplosion(tankExplosion);
+    else if (gameOver) {
+      const wreck = tanks.find(tank => !tank.alive);
+      if (wreck) disk(wreck.x,wreck.y,24,'#1b262175');
+    }
     drawRain();
 
     (view?.bullets ?? bullets).forEach(b => {

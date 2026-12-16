@@ -23,7 +23,8 @@ h1 { margin: 16px 0 8px; font-size: 25px; }
 .menu p, .menu li { color: #cbd5e1; line-height: 1.55; }
 #tutorial-keys, #help { white-space: pre-line; }
 .menu-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.menu-home .menu-actions { justify-content: center; }
+.menu-nav .menu-actions { flex-direction: column; }
+.menu-nav button { width: 100%; min-height: 48px; padding: 10px 16px; font-size: 16px; }
 .mouse-settings { display: grid; gap: 8px; margin: 14px 0 18px; }
 .mouse-settings label { display: flex; justify-content: space-between; gap: 12px; }
 .mouse-settings output { font-variant-numeric: tabular-nums; }
@@ -145,17 +146,20 @@ button[data-icon]::before {
 
 <h1>双人坦克对战</h1>
 
-<section class="menu menu-home" id="menu-home">
+<section class="menu menu-nav" id="menu-home">
   <div class="menu-actions">
     <button id="menu-start" type="button" data-icon="▶️">开始游戏</button>
-    <button id="menu-practice" type="button" data-icon="🎯">单人练习</button>
-    <button id="menu-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
-    <button id="menu-editor" type="button" data-icon="🧱">地图编辑器</button>
-    <button id="menu-lan" type="button" data-icon="📶">局域网联机</button>
-    <button id="menu-tutorial" type="button" data-icon="📘">教程</button>
-    <button id="menu-controls" type="button" data-icon="🎛️">自定义键位</button>
     <button id="menu-settings" type="button" data-icon="⚙️">设置</button>
-    <button id="menu-language" type="button" data-icon="🌐">English</button>
+  </div>
+</section>
+<section class="menu menu-nav" id="play-screen" aria-labelledby="play-title" hidden>
+  <h2 id="play-title">开始游戏</h2>
+  <div class="menu-actions">
+    <button id="menu-local" type="button" data-icon="🎮">本地双人</button>
+    <button id="menu-practice" type="button" data-icon="🎯">单人练习</button>
+    <button id="menu-lan" type="button" data-icon="📶">在线联机</button>
+    <button id="menu-editor" type="button" data-icon="🧱">地图编辑器</button>
+    <button id="play-back" type="button" data-icon="↩️">返回主菜单</button>
   </div>
 </section>
 <section class="menu" id="lan-screen" hidden>
@@ -188,14 +192,14 @@ button[data-icon]::before {
   </div>
   <div class="menu-actions">
     <button id="lan-start" type="button" data-icon="▶️" hidden>开始选车</button>
-    <button id="lan-back" type="button" data-icon="↩️">返回主菜单</button>
+    <button id="lan-back" type="button" data-icon="↩️">返回开始游戏</button>
   </div>
 </section>
 <section class="menu" id="tutorial-screen" hidden>
   <h2 id="tutorial-title">教程</h2>
   <p id="tutorial-keys"></p>
   <ul id="tutorial-rules"></ul>
-  <button id="tutorial-back" type="button" data-icon="↩️">返回主菜单</button>
+  <button id="tutorial-back" type="button" data-icon="↩️">返回设置</button>
 </section>
 <section class="menu" id="controls-screen" hidden>
   <h2 id="controls-title">自定义键位</h2>
@@ -206,12 +210,18 @@ button[data-icon]::before {
   <p id="binding-hint" role="status"></p>
   <div class="menu-actions">
     <button id="controls-defaults" type="button" data-icon="♻️">恢复默认键位</button>
-    <button id="controls-back" type="button" data-icon="↩️">返回主菜单</button>
+    <button id="controls-back" type="button" data-icon="↩️">返回设置</button>
   </div>
 </section>
-<section class="menu" id="settings-screen" hidden>
+<section class="menu menu-nav" id="settings-screen" hidden>
   <h2 id="settings-title">设置</h2>
-  <button id="mouse-mode" type="button" data-icon="🖱️" aria-pressed="false">联机鼠标模式 · 已关闭</button>
+  <div class="menu-actions">
+    <button id="menu-controls" type="button" data-icon="🎛️">自定义键位</button>
+    <button id="menu-language" type="button" data-icon="🌐">语言 · English</button>
+    <button id="menu-sound" type="button" data-icon="🔊" aria-pressed="true">音效</button>
+    <button id="menu-tutorial" type="button" data-icon="📘">教程</button>
+    <button id="mouse-mode" type="button" data-icon="🖱️" aria-pressed="false">联机鼠标模式 · 已关闭</button>
+  </div>
   <p id="mouse-mode-help">联机可用。鼠标转动车身，空格开火，X 放技能，Shift 开镜。</p>
   <div class="mouse-settings">
     <label for="mouse-sensitivity"><span id="mouse-sensitivity-label">鼠标转向灵敏度</span>
@@ -253,7 +263,7 @@ button[data-icon]::before {
   <div class="menu-actions">
     <button id="editor-save" type="button" data-icon="💾">保存地图</button>
     <button id="editor-play" type="button" data-icon="▶️">用这张图对战</button>
-    <button id="editor-back" type="button" data-icon="↩️">返回主菜单</button>
+    <button id="editor-back" type="button" data-icon="↩️">返回开始游戏</button>
   </div>
 </section>
 <section class="menu" id="selection-screen" hidden>
@@ -263,7 +273,7 @@ button[data-icon]::before {
     <article><h3 id="selection-name-1"></h3><canvas id="selection-icon-1" width="224" height="96" aria-hidden="true"></canvas><p class="selection-role" id="selection-role-1"></p><p id="selection-info-1"></p><p id="selection-keys-1"></p><p id="selection-ready-1"></p></article>
     <article><h3 id="selection-name-2"></h3><canvas id="selection-icon-2" width="224" height="96" aria-hidden="true"></canvas><p class="selection-role" id="selection-role-2"></p><p id="selection-info-2"></p><p id="selection-keys-2"></p><p id="selection-ready-2"></p></article>
   </div>
-  <button id="selection-back" type="button" data-icon="↩️">返回主菜单</button>
+  <button id="selection-back" type="button" data-icon="↩️">返回开始游戏</button>
 </section>
 
 <div class="game-screen" id="game-screen" hidden>
@@ -402,7 +412,8 @@ button[data-icon]::before {
   let pendingBinding = null;
   let lan = null;
   let bandwidthReading;
-  const lanFrameInterval = 1000 / 10;
+  const lanFrameInterval = 1000 / 13;
+  const lanSimulationStep = lanFrameInterval/1000;
   const turnRate = 2.8;
 
   const scoreEls = [
@@ -526,6 +537,8 @@ button[data-icon]::before {
   let roundMap = null;
   let scores = [0, 0, 0];
   let lastTime = 0;
+  let hostStepRemainder = 0;
+  let previousHostTanks = null;
   let nextProjectileId = 0;
   let nextCombatEffectId = 0;
   let gameOver = false;
@@ -1066,7 +1079,7 @@ function makeTank(id, x, y, angle, color) {
       playEditorMap = true;
       openSelection();
     });
-    document.getElementById('editor-back').addEventListener('click',() => showScreen('home'));
+    document.getElementById('editor-back').addEventListener('click',() => showScreen('play'));
   }
 
   function rollTerrain(seed, randomMap = true) {
@@ -1131,6 +1144,8 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function resetRound() {
+    hostStepRemainder = 0;
+    previousHostTanks = null;
     if (lan?.seat === 0) lan.combatEffects.length = 0;
     bullets.length = 0;
     missiles.length = 0;
@@ -1458,29 +1473,31 @@ function makeTank(id, x, y, angle, color) {
       'editor-river-h': ['横向','Horizontal'], 'editor-river-v': ['纵向','Vertical'],
       'editor-remove-river': ['撤销河流','Undo river'], 'editor-seed-label': ['地图种子码','Map seed code'],
       'editor-export': ['生成并复制','Generate and copy'], 'editor-import': ['导入地图码','Import map code'],
-      'menu-start': ['开始游戏', 'Start game'], 'menu-tutorial': ['教程', 'Tutorial'],
+      'menu-start': ['开始游戏', 'Start game'], 'play-title': ['开始游戏', 'Start game'],
+      'play-back': ['返回主菜单','Back to menu'], 'menu-local': ['本地双人','Local two-player'],
+      'menu-tutorial': ['教程', 'Tutorial'],
       'menu-editor': ['地图编辑器','Map editor'], 'editor-title': ['地图编辑器','Map editor'],
       'editor-hint': ['把掩体拖进地图，或先选形状再点空地。拖动已放置的掩体可以移动。',
         'Drag cover onto the map, or choose a shape and click empty ground. Drag placed cover to move it.'],
       'editor-material-label': ['材质','Material'], 'editor-rotate': ['旋转 90°','Rotate 90°'],
       'editor-delete': ['删除所选','Delete selected'], 'editor-save': ['保存地图','Save map'],
-      'editor-play': ['用这张图对战','Play this map'], 'editor-back': ['返回主菜单','Back to menu'],
+      'editor-play': ['用这张图对战','Play this map'], 'editor-back': ['返回开始游戏','Back to play menu'],
       'menu-controls': ['自定义键位', 'Customize keys'], 'tutorial-title': ['教程', 'Tutorial'],
       'menu-settings': ['设置','Settings'], 'settings-title': ['设置','Settings'],
       'settings-back': ['返回主菜单','Back to menu'], 'mouse-sensitivity-label': ['鼠标转向灵敏度','Mouse steering sensitivity'],
       'controls-title': ['自定义键位', 'Customize keys'], 'binding-action': ['动作', 'Action'],
       'controls-defaults': ['恢复默认键位', 'Restore defaults'], 'game-home': ['主菜单', 'Main menu'],
-      'tutorial-back': ['返回主菜单', 'Back to menu'], 'controls-back': ['返回主菜单', 'Back to menu'],
-      'menu-language': ['English', '中文'], 'selection-title': ['选择坦克','Choose a tank'],
+      'tutorial-back': ['返回设置', 'Back to settings'], 'controls-back': ['返回设置', 'Back to settings'],
+      'menu-language': ['语言 · English', 'Language · 中文'], 'selection-title': ['选择坦克','Choose a tank'],
       'menu-lan': ['在线联机','Online multiplayer'], 'lan-title': ['在线联机','Online multiplayer'],
       'toy-create': ['创建房间','Create room'], 'toy-join': ['加入房间','Join room'],
       'toy-code-label': ['六位房间码','Six-character code'], 'lan-address': ['房间码','Room code'],
       'toy-copy': ['复制房间码','Copy room code'],
       'toy-invite': ['复制邀请链接','Copy invite link'], 'rematch': ['再战一局','Rematch'],
       'host-map-label': ['自定义地图码（留空随机）','Custom map code (blank for random)'],
-      'lan-start': ['开始选车','Choose tanks'], 'lan-back': ['返回主菜单','Back to menu'],
+      'lan-start': ['开始选车','Choose tanks'], 'lan-back': ['返回开始游戏','Back to play menu'],
       'selection-instructions': ['两位玩家都确认后开始。','The match starts when both players confirm.'],
-      'selection-back': ['返回主菜单','Back to menu']
+      'selection-back': ['返回开始游戏','Back to play menu']
     };
     for (const [id, pair] of Object.entries(labels)) document.getElementById(id).textContent = tr(...pair);
     const rules = tr([
@@ -1542,7 +1559,7 @@ function makeTank(id, x, y, angle, color) {
   }
 
   function showScreen(next) {
-    if (next === 'home') {
+    if (next === 'home' || next === 'play') {
       playEditorMap = false;
       practiceMode = false;
     }
@@ -1562,7 +1579,7 @@ function makeTank(id, x, y, angle, color) {
       lan.pendingAim = null;
       lan.lastAim = null;
     }
-    const screens = { home: 'menu-home', lan: 'lan-screen', tutorial: 'tutorial-screen', controls: 'controls-screen', editor: 'editor-screen',
+    const screens = { home: 'menu-home', play: 'play-screen', lan: 'lan-screen', tutorial: 'tutorial-screen', controls: 'controls-screen', editor: 'editor-screen',
       settings: 'settings-screen',
       selection: 'selection-screen', game: 'game-screen' };
     for (const [name, id] of Object.entries(screens)) document.getElementById(id).hidden = name !== screen;
@@ -1818,12 +1835,12 @@ function makeTank(id, x, y, angle, color) {
     }).catch(() => {});
   }
 
-  function leaveLan() {
+  function leaveLan(next) {
     const session = lan;
     lan = null;
     session?.source?.close();
     if (session?.token) relayLan(session, 'leave', null, true);
-    showScreen('home');
+    showScreen(next);
   }
 
   function queueLanInput(kind, data) {
@@ -1849,7 +1866,7 @@ function makeTank(id, x, y, angle, color) {
       return;
     }
     if (action === 6 && !keys.has(code)) useAbility(tanks[player]);
-    if (player === 1 && action === 4 && !keys.has(code)) fire(tanks[player]);
+    if (action === 4 && !keys.has(code)) fire(tanks[player]);
     keys.add(code);
   }
 
@@ -2115,7 +2132,7 @@ function makeTank(id, x, y, angle, color) {
       Math.hypot(player.x-sample.x,player.y-sample.y) > tankSize*2;
     const gap = previous ? timestamp-previous.receivedAt : lanFrameInterval;
     const duration = previous && gap > 0
-      ? clamp(previous.duration*0.65+gap*0.35,85,260) : lanFrameInterval;
+      ? clamp(previous.duration*0.65+gap*0.35,55,260) : lanFrameInterval;
     const view = previous?.view ?? { tanks, bullets, missiles };
     const starts = {
       tanks: view.tanks,
@@ -2719,14 +2736,14 @@ function makeTank(id, x, y, angle, color) {
     return enter;
   }
 
-  function handleBulletObstacles(b) {
+  function handleBulletObstacles(b, endAt = 1) {
     const hits = [];
     for (const o of obstacles) {
       if (b.hitObstacles.has(o) || (o.type === 'sandbag' && b.owner === o.owner)) continue;
       let first = null;
       for (const piece of o.pieces) {
         const entry = coverEntry(b,piece);
-        if (entry !== null && (first === null || entry < first)) first = entry;
+        if (entry !== null && entry <= endAt && (first === null || entry < first)) first = entry;
       }
       if (first !== null) hits.push({ o, at:first });
     }
@@ -2754,11 +2771,11 @@ function makeTank(id, x, y, angle, color) {
     return false;
   }
 
-  function missileTankEntry(missile, tank) {
-    const x = missile.prevX - tank.x;
-    const y = missile.prevY - tank.y;
-    const dx = missile.x - missile.prevX;
-    const dy = missile.y - missile.prevY;
+  function projectileTankEntry(projectile, tank) {
+    const x = projectile.prevX - tank.x;
+    const y = projectile.prevY - tank.y;
+    const dx = projectile.x - projectile.prevX;
+    const dy = projectile.y - projectile.prevY;
     const outside = x*x + y*y - (tankSize*0.58)**2;
     if (outside <= 0) return 0;
     const distance = dx*dx + dy*dy;
@@ -2787,7 +2804,7 @@ function makeTank(id, x, y, angle, color) {
         if (at !== null && (!hit || at < hit.at)) hit = { at, obstacle };
       }
     }
-    const tankEntry = target.alive ? missileTankEntry(missile,target) : null;
+    const tankEntry = target.alive ? projectileTankEntry(missile,target) : null;
     if (tankEntry !== null && (!hit || tankEntry < hit.at)) return { at: tankEntry };
     return hit;
   }
@@ -3019,22 +3036,18 @@ function makeTank(id, x, y, angle, color) {
 
       b.prevX=b.x;
       b.prevY=b.y;
-      b.x+=b.vx*dt;
-      b.y+=b.vy*dt;
+      const travelTime = Math.min(dt,b.life);
+      b.x+=b.vx*travelTime;
+      b.y+=b.vy*travelTime;
       b.life-=dt;
 
-      if (
-        b.life<=0 || b.x<0 || b.x>W ||
-        b.y<0 || b.y>H || handleBulletObstacles(b)
-      ) {
+      const hit = target.alive ? projectileTankEntry(b,target) : null;
+      if (handleBulletObstacles(b,hit ?? 1)) {
         bullets.splice(i,1);
         continue;
       }
 
-      if (
-        target.alive &&
-        Math.hypot(b.x-target.x,b.y-target.y)<tankSize*0.58
-      ) {
+      if (hit !== null) {
         const impact = applyArmorHit(target, b);
         spawnTankHitEffect(impact.x, impact.y);
         bullets.splice(i,1);
@@ -3043,6 +3056,8 @@ function makeTank(id, x, y, angle, color) {
           destroyTank(target,b.owner);
           break;
         }
+      } else if (b.life<=0 || b.x<0 || b.x>W || b.y<0 || b.y>H) {
+        bullets.splice(i,1);
       }
     }
   }
@@ -4194,10 +4209,45 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
+  function advanceLanHost(elapsed) {
+    if (!lan.ready) {
+      hostStepRemainder = 0;
+      previousHostTanks = null;
+      return null;
+    }
+    hostStepRemainder += Math.min(elapsed,lanSimulationStep*4);
+    while (hostStepRemainder >= lanSimulationStep) {
+      previousHostTanks = tanks.map(({ x,y,angle,aimProgress }) => ({ x,y,angle,aimProgress }));
+      update(lanSimulationStep);
+      hostStepRemainder -= lanSimulationStep;
+    }
+    if (!previousHostTanks) return null;
+
+    const fraction = hostStepRemainder/lanSimulationStep;
+    const blend = (start,end) => start+(end-start)*fraction;
+    const projectileView = projectile => ({
+      ...projectile,
+      x:blend(projectile.prevX,projectile.x),
+      y:blend(projectile.prevY,projectile.y)
+    });
+    return {
+      tanks:tanks.map((tank,index) => {
+        const previous = previousHostTanks[index];
+        return { ...tank, x:blend(previous.x,tank.x), y:blend(previous.y,tank.y),
+          angle:previous.angle+angleDelta(previous.angle,tank.angle)*fraction,
+          aimProgress:blend(previous.aimProgress,tank.aimProgress) };
+      }),
+      bullets:bullets.map(projectileView),
+      missiles:missiles.map(projectile => projectile.prevX == null ? projectile : projectileView(projectile))
+    };
+  }
+
   function loop(timestamp) {
-    const dt=Math.min((timestamp-lastTime)/1000||0,0.033);
+    const elapsed = Math.max(0,(timestamp-lastTime)/1000);
+    const dt = Math.min(elapsed,0.033);
     lastTime=timestamp;
     if (screen === 'game') {
+      let view;
       sendPresencePulse(timestamp);
       updateLocalCombatEffects(dt);
       if (lan?.seat === 1) {
@@ -4205,10 +4255,12 @@ function makeTank(id, x, y, angle, color) {
         advanceGuestMotion(timestamp,dt);
         if (lan.held.has(4)) predictGuestFire(timestamp);
         sendPointerAim(timestamp);
-      } else if (!lan?.token || lan.ready) update(dt);
+        view = lan.motion?.view;
+      } else if (lan?.token) view = advanceLanHost(elapsed);
+      else update(dt);
       updateEffectsDisplay();
       updateSupplyDisplay();
-      draw(lan?.seat === 1 ? lan.motion?.view : null);
+      draw(view);
     }
     sendLanFrame(timestamp);
     requestAnimationFrame(loop);
@@ -4341,7 +4393,8 @@ function makeTank(id, x, y, angle, color) {
     showScreen('selection');
   }
 
-  document.getElementById('menu-start').addEventListener('click', openSelection);
+  document.getElementById('menu-start').addEventListener('click', () => showScreen('play'));
+  document.getElementById('menu-local').addEventListener('click', openSelection);
   document.getElementById('menu-practice').addEventListener('click', () => {
     practiceMode = true;
     openSelection();
@@ -4377,7 +4430,7 @@ function makeTank(id, x, y, angle, color) {
     lan.customMap = map;
     openSelection();
   });
-  document.getElementById('lan-back').addEventListener('click', leaveLan);
+  document.getElementById('lan-back').addEventListener('click', () => leaveLan('play'));
   document.getElementById('menu-tutorial').addEventListener('click', () => showScreen('tutorial'));
   document.getElementById('menu-controls').addEventListener('click', () => showScreen('controls'));
   document.getElementById('menu-settings').addEventListener('click', () => showScreen('settings'));
@@ -4391,12 +4444,18 @@ function makeTank(id, x, y, angle, color) {
     try { localStorage.setItem(mouseSensitivityKey,String(mouseSensitivity)); } catch {}
     renderMouseModeSetting();
   });
-  for (const id of ['game-home', 'tutorial-back', 'controls-back', 'settings-back', 'selection-back']) {
-    document.getElementById(id).addEventListener('click', () => {
-      if (lan?.token) leaveLan();
-      else showScreen('home');
-    });
-  }
+  document.getElementById('play-back').addEventListener('click', () => showScreen('home'));
+  document.getElementById('tutorial-back').addEventListener('click', () => showScreen('settings'));
+  document.getElementById('controls-back').addEventListener('click', () => showScreen('settings'));
+  document.getElementById('settings-back').addEventListener('click', () => showScreen('home'));
+  document.getElementById('selection-back').addEventListener('click', () => {
+    if (lan?.token) leaveLan('play');
+    else showScreen('play');
+  });
+  document.getElementById('game-home').addEventListener('click', () => {
+    if (lan?.token) leaveLan('home');
+    else showScreen('home');
+  });
   document.getElementById('controls-defaults').addEventListener('click', () => {
     bindings = defaultBindings.map(row => row.slice());
     pendingBinding = null;

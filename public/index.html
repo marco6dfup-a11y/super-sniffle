@@ -131,6 +131,7 @@ button[data-icon]::before {
 .effect-tile[data-effect="fieldSupply"] { --effect-bg: #234b40; --effect-color: #b2f2d3; }
 .effect-tile[data-effect="spawnShield"] { --effect-bg: #20475f; --effect-color: #c2edff; }
 .effect-tile[data-effect="openingLock"] { --effect-bg: #493859; --effect-color: #ede0ff; }
+.effect-remaining { display: inline-block; min-width: 4ch; text-align: end; }
 .effect-track { display: block; height: 3px; border-radius: 3px; overflow: hidden; background: #0005; }
 .effect-fill { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; }
 .small {
@@ -443,6 +444,8 @@ button[data-icon]::before {
   const missileTrailDuration = 0.58;
   const missileMaxDamage = 35;
   const bulletRadius = 4;
+  const shellLifetime = 2.2;
+  const shellTrailTime = 0.034;
   const scoutShellTurnLimit = 10*Math.PI/180;
   const markedShellTurnLimit = 30*Math.PI/180;
   const scoutShellTurnRate = 30*Math.PI/180;
@@ -2191,7 +2194,16 @@ function makeTank(id, x, y, angle, color) {
           angle:start.angle+angleDelta(start.angle,tank.angle)*fraction,
           aimProgress:blend(start.aimProgress,tank.aimProgress) };
       }),
-      bullets:bullets.map(shell => shellView(shell,starts.bullets.get(shell.id))),
+      bullets:bullets.map(shell => {
+        const previous = starts.bullets.get(shell.id);
+        const travelled = Math.hypot(shell.x-shell.prevX,shell.y-shell.prevY) /
+          Math.hypot(shell.vx,shell.vy);
+        const start = previous ?? { ...shell, x:shell.prevX, y:shell.prevY,
+          life:Math.min(shellLifetime,shell.life+travelled) };
+        const shown = shellView(shell,start);
+        return { ...shown, life:blend(start.life,shell.life),
+          vx:blend(start.vx,shell.vx), vy:blend(start.vy,shell.vy) };
+      }),
       missiles:missiles.map(missile => shellView(missile,starts.missiles.get(missile.id)))
     };
     for (const tank of motion.view.tanks) recordGuestTracks(tank);
@@ -2330,7 +2342,7 @@ function makeTank(id, x, y, angle, color) {
     if (label.textContent !== text) label.textContent = text;
   }
 
-  function updateEffectsDisplay() {
+  function updateEffectsDisplay(dt = 0, sampleAge = 0) {
     for (const tank of tanks) {
       const player = tank.id - 1;
       const type = tankTypes[tank.type];
@@ -2342,9 +2354,21 @@ function makeTank(id, x, y, angle, color) {
       const active = getTankEffects(tank);
       const elements = active.map(([id, remaining, duration]) => {
         const view = effectView(player, id);
-        const label = tr(...effectLabels[id]) + ' ' + Math.ceil(remaining) + tr('秒','s');
+        const target = Math.max(0, remaining-sampleAge);
+        const sample = view.sample;
+        const continuing = dt > 0 && lan?.ready && !gameOver && sample?.round === roundNumber &&
+          sample.tank === tank.type && duration === sample.duration && remaining <= sample.remaining &&
+          sample.remaining-remaining <= Math.max(0.25,dt*2);
+        // Chase small sync corrections without making an active bar move backwards.
+        const shown = continuing ? clamp(target,Math.max(0,sample.shown-dt*2),sample.shown) : target;
+        view.sample = { round:roundNumber, tank:tank.type, duration, remaining, shown };
+        const label = tr(...effectLabels[id]) + ' ';
+        const countdown = Math.max(1,Math.ceil(shown)) + tr('秒','s');
         if (view.label.textContent !== label) view.label.textContent = label;
-        view.fill.style.transform = 'scaleX(' + clamp(remaining/duration, 0, 1) + ')';
+        if (view.countdown.textContent !== countdown) view.countdown.textContent = countdown;
+        if (sample?.shown !== shown || sample.duration !== duration) {
+          view.fill.style.transform = 'scaleX(' + clamp(shown/duration, 0, 1) + ')';
+        }
         return view.tile;
       });
       if (!elements.length) {
@@ -2354,6 +2378,10 @@ function makeTank(id, x, y, angle, color) {
       }
       const order = active.map(([id]) => id).join(',') || 'none';
       if (order !== currentEffectKeys[player]) {
+        const activeViews = new Set(elements);
+        for (const view of effectViews[player].values()) {
+          if (!activeViews.has(view.tile)) view.sample = null;
+        }
         document.getElementById('p' + tank.id + 'effect-list').replaceChildren(...elements);
         currentEffectKeys[player] = order;
       }
@@ -2365,6 +2393,7 @@ function makeTank(id, x, y, angle, color) {
     if (views.has(id)) return views.get(id);
     const tile = document.createElement('span');
     const label = document.createElement('span');
+    const countdown = document.createElement('span');
     const track = document.createElement('span');
     const fill = document.createElement('span');
     tile.className = id === 'none' ? 'effect-empty' : 'effect-tile';
@@ -2373,10 +2402,13 @@ function makeTank(id, x, y, angle, color) {
       track.className = 'effect-track';
       track.setAttribute('aria-hidden', 'true');
       fill.className = 'effect-fill';
+      countdown.className = 'effect-remaining';
+      const caption = document.createElement('span');
+      caption.append(label,countdown);
       track.append(fill);
-      tile.append(label, track);
+      tile.append(caption, track);
     }
-    const view = { tile, label, fill };
+    const view = { tile, label, countdown, fill, sample:null };
     views.set(id, view);
     return view;
   }
@@ -2418,7 +2450,7 @@ function makeTank(id, x, y, angle, color) {
       launchAngle: t.type === 2 ? shotAngle : undefined,
       damageScale: tankTypes[t.type].damageScale ?? 1,
       fracture: tankTypes[t.type].passive === 'fracture',
-      life: 2.2,
+      life: shellLifetime,
       hitObstacles: new Set()
     });
 
@@ -4140,25 +4172,26 @@ function makeTank(id, x, y, angle, color) {
     (view?.bullets ?? bullets).forEach(b => {
       const core=b.owner===1?'#dff4ff':'#ffe5e5';
       const glow=b.owner===1?'#45b8ff':'#ff6868';
+      const trailTime = clamp(shellLifetime-b.life,0,shellTrailTime);
+      const tailX = b.x-b.vx*trailTime;
+      const tailY = b.y-b.vy*trailTime;
 
       ctx.save();
       ctx.lineCap='round';
       ctx.shadowColor=glow;
       ctx.shadowBlur=12;
 
-      const trail=ctx.createLinearGradient(
-        b.prevX,b.prevY,b.x,b.y
-      );
-
-      trail.addColorStop(0,'rgba(255,255,255,0)');
-      trail.addColorStop(1,glow);
-
-      ctx.strokeStyle=trail;
-      ctx.lineWidth=5;
-      ctx.beginPath();
-      ctx.moveTo(b.prevX,b.prevY);
-      ctx.lineTo(b.x,b.y);
-      ctx.stroke();
+      if (trailTime > 0) {
+        const trail = ctx.createLinearGradient(tailX,tailY,b.x,b.y);
+        trail.addColorStop(0,'rgba(255,255,255,0)');
+        trail.addColorStop(1,glow);
+        ctx.strokeStyle=trail;
+        ctx.lineWidth=5;
+        ctx.beginPath();
+        ctx.moveTo(tailX,tailY);
+        ctx.lineTo(b.x,b.y);
+        ctx.stroke();
+      }
 
       ctx.shadowBlur=8;
       ctx.fillStyle=core;
@@ -4237,7 +4270,8 @@ function makeTank(id, x, y, angle, color) {
           angle:previous.angle+angleDelta(previous.angle,tank.angle)*fraction,
           aimProgress:blend(previous.aimProgress,tank.aimProgress) };
       }),
-      bullets:bullets.map(projectileView),
+      bullets:bullets.map(shell => ({ ...projectileView(shell),
+        life:Math.min(shellLifetime,shell.life+(1-fraction)*lanSimulationStep) })),
       missiles:missiles.map(projectile => projectile.prevX == null ? projectile : projectileView(projectile))
     };
   }
@@ -4258,7 +4292,9 @@ function makeTank(id, x, y, angle, color) {
         view = lan.motion?.view;
       } else if (lan?.token) view = advanceLanHost(elapsed);
       else update(dt);
-      updateEffectsDisplay();
+      const effectAge = !lan?.ready || gameOver ? 0 : lan.seat === 0 ? hostStepRemainder :
+        clamp((timestamp-(lan.motion?.receivedAt ?? timestamp))/1000,0,0.25);
+      updateEffectsDisplay(dt,effectAge);
       updateSupplyDisplay();
       draw(view);
     }

@@ -453,7 +453,7 @@ button[data-icon]::before {
   const obstacles = [];
   const bullets = [];
   const missiles = [];
-  const missileTrails = [];
+  const missileTrails = new Map();
   const missileBlasts = [];
   const hitEffects = [];
   const rearSmoke = [];
@@ -552,7 +552,7 @@ button[data-icon]::before {
   try { soundMuted = localStorage.getItem(soundStorageKey) === 'true'; } catch {}
   let audio = null;
   const lanVisuals = {
-    obstacles, bullets, missiles, missileTrails, rearSmoke, smokeScreens
+    obstacles, bullets, missiles, rearSmoke, smokeScreens
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1152,7 +1152,6 @@ function makeTank(id, x, y, angle, color) {
     if (lan?.seat === 0) lan.combatEffects.length = 0;
     bullets.length = 0;
     missiles.length = 0;
-    missileTrails.length = 0;
     rearSmoke.length = 0;
     smokeScreens.length = 0;
     clearLocalCombatEffects();
@@ -2197,7 +2196,13 @@ function makeTank(id, x, y, angle, color) {
         return { ...shown, life:blend(start.life,shell.life),
           vx:blend(start.vx,shell.vx), vy:blend(start.vy,shell.vy) };
       }),
-      missiles:missiles.map(missile => shellView(missile,starts.missiles.get(missile.id)))
+      missiles:missiles.map(missile => {
+        const previous = starts.missiles.get(missile.id);
+        const start = previous ?? (Number.isFinite(missile.prevX)
+          ? { ...missile,x:missile.prevX,y:missile.prevY,age:Math.max(0,missile.age-lanSimulationStep) }
+          : missile);
+        return { ...shellView(missile,start),age:blend(start.age,missile.age) };
+      })
     };
     for (const tank of motion.view.tanks) recordGuestTracks(tank);
   }
@@ -2275,6 +2280,12 @@ function makeTank(id, x, y, angle, color) {
       spawnTankHitEffect(x,y);
     } else if (kind === 'missile-impact') {
       const recon = effect.recon === true;
+      if (Number.isSafeInteger(effect.missileId)) {
+        if (!missileTrails.has(effect.missileId) && Number.isFinite(effect.startX) && Number.isFinite(effect.startY)) {
+          recordMissileTrail(effect.missileId,effect.startX,effect.startY,lastTime-16);
+        }
+        recordMissileTrail(effect.missileId,x,y,lastTime);
+      }
       missileBlasts.push({ x,y,age:0,recon });
       if (!recon) playSound('blast',x);
     } else if (kind === 'tank-destroyed') {
@@ -2287,6 +2298,7 @@ function makeTank(id, x, y, angle, color) {
     debris.length = 0;
     hitEffects.length = 0;
     missileBlasts.length = 0;
+    missileTrails.clear();
     tankExplosion = null;
   }
 
@@ -2885,12 +2897,10 @@ function makeTank(id, x, y, angle, color) {
       const reach = hit?.at ?? 1;
       const x = missile.prevX + (missile.x-missile.prevX)*reach;
       const y = missile.prevY + (missile.y-missile.prevY)*reach;
-      if (x !== missile.prevX || y !== missile.prevY) {
-        missileTrails.push({ startX: missile.prevX, startY: missile.prevY, x, y, age: 0 });
-      }
       if (!hit) continue;
       missiles.splice(i,1);
-      emitCombatEffect({ kind:'missile-impact', x,y,recon:missile.recon });
+      emitCombatEffect({ kind:'missile-impact', x,y,recon:missile.recon, missileId:missile.id,
+        startX:missile.prevX,startY:missile.prevY });
       if (missile.recon) {
         if (target.alive && !(target.spawnShield > 0) && Math.hypot(target.x-x,target.y-y) <= reconRadius) {
           target.reconTime = reconDuration;
@@ -3017,10 +3027,6 @@ function makeTank(id, x, y, angle, color) {
 
   function update(dt) {
     updateRearSmoke(dt);
-    for (let i = missileTrails.length - 1; i >= 0; i--) {
-      missileTrails[i].age += dt;
-      if (missileTrails[i].age >= missileTrailDuration) missileTrails.splice(i,1);
-    }
     ageTrackMarks(dt);
 
     if (gameOver) return;
@@ -4008,22 +4014,57 @@ function makeTank(id, x, y, angle, color) {
     ctx.restore();
   }
 
-  function drawMissileTrail(trail) {
-    const progress = trail.age/missileTrailDuration;
-    const fade = 1-progress;
+  function recordMissileTrail(id,x,y,at) {
+    let path = missileTrails.get(id);
+    const previous = path?.at(-1);
+    const distance = previous ? Math.hypot(x-previous.x,y-previous.y) : Infinity;
+    if (distance < 0.75) return;
+    if (distance > missileSpeed*0.32) {
+      path = [];
+      missileTrails.set(id,path);
+    }
+    path.push({ x,y,at });
+  }
+
+  function updateMissileTrails(shownMissiles, timestamp) {
+    for (const missile of shownMissiles) recordMissileTrail(missile.id,missile.x,missile.y,timestamp);
+    const cutoff = timestamp-missileTrailDuration*1000;
+    for (const [id,path] of missileTrails) {
+      while (path.length && path[0].at <= cutoff) path.shift();
+      if (!path.length) missileTrails.delete(id);
+    }
+  }
+
+  function drawMissileTrail(path) {
+    if (path.length < 2) return;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(trail.startX,trail.startY);
-    ctx.lineTo(trail.x,trail.y);
-    ctx.lineWidth = 4 + progress*9;
-    ctx.strokeStyle = '#c3c4ba';
-    ctx.globalAlpha = 0.35*fade;
-    ctx.stroke();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = '#ffcc83';
-    ctx.globalAlpha = 0.84*fade**3;
-    ctx.stroke();
+    ctx.lineJoin = 'round';
+    // Group closely timed points to keep canvas work small on slower devices.
+    for (let start = 0; start < path.length-1;) {
+      let end = start+1;
+      const band = Math.floor(path[end].at/70);
+      const sampleStart = path[end].at;
+      ctx.beginPath();
+      ctx.moveTo(path[start].x,path[start].y);
+      while (true) {
+        ctx.lineTo(path[end].x,path[end].y);
+        if (end+1 === path.length || Math.floor(path[end+1].at/70) !== band) break;
+        end++;
+      }
+      const age = lastTime-(sampleStart+path[end].at)/2;
+      const progress = clamp(age/(missileTrailDuration*1000),0,1);
+      const fade = 1-progress;
+      ctx.lineWidth = 4+progress*9;
+      ctx.strokeStyle = '#c3c4ba';
+      ctx.globalAlpha = 0.35*fade;
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#ffcc83';
+      ctx.globalAlpha = 0.84*fade**3;
+      ctx.stroke();
+      start = end;
+    }
     ctx.restore();
   }
 
@@ -4310,6 +4351,7 @@ function makeTank(id, x, y, angle, color) {
         clamp((timestamp-(lan.motion?.receivedAt ?? timestamp))/1000,0,0.25);
       updateEffectsDisplay(dt,effectAge);
       updateSupplyDisplay();
+      updateMissileTrails(view?.missiles ?? missiles,timestamp);
       draw(view);
     }
     sendLanFrame(timestamp);
